@@ -36,13 +36,8 @@ public struct RootTabView: View {
             }
 
             NavigationStack {
-                ContentUnavailableView(
-                    "Exercise Library",
-                    systemImage: "dumbbell.fill",
-                    description: Text("Searchable 141+ S&C exercise library and custom movements will live here (Task 8).")
-                )
-                .navigationTitle("Exercises")
-                .toolbar { settingsToolbarItem }
+                ExerciseLibraryView()
+                    .toolbar { settingsToolbarItem }
             }
             .tabItem {
                 Label("Exercises", systemImage: "dumbbell.fill")
