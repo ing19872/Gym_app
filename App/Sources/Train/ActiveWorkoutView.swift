@@ -173,13 +173,7 @@ public struct ActiveWorkoutView: View {
                 Text("Block \(block.label)")
                     .font(.headline)
                 if block.blockType != .straight {
-                    Text(block.blockType.rawValue.capitalized)
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.accentColor.opacity(0.14))
-                        .foregroundStyle(Color.accentColor)
-                        .clipShape(Capsule())
+                    StatusBadge(title: block.blockType.rawValue.capitalized, tone: .accent)
                 }
                 Spacer()
             }
@@ -291,8 +285,9 @@ public struct ActiveWorkoutView: View {
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .font(.title3)
-                        .frame(width: 36, height: 36)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
+                .accessibilityLabel("Exercise options")
             }
 
             if group.prescription?.restSeconds != nil || (group.sets.count > 1 && effectiveShowsWeight && skippedReason == nil) {
@@ -339,13 +334,11 @@ public struct ActiveWorkoutView: View {
             }
 
             if let skippedReason {
-                Label("Skipped — \(skippedReason)", systemImage: "forward.end.circle.fill")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.orange)
-                    .padding(8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.orange.opacity(0.12))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                InlineBanner(
+                    message: "Skipped — \(skippedReason)",
+                    systemImage: "forward.end.circle.fill",
+                    tone: .warning
+                )
             } else {
                 ForEach(group.sets) { set in
                     let baseProfile = ExerciseRecordingProfile.resolve(

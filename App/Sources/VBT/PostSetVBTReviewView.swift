@@ -19,15 +19,11 @@ public struct PostSetVBTReviewView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     if viewModel.recording.tripodMovedWarning {
-                        Label(
-                            "Tripod movement detected mid-set. Review reps carefully.",
-                            systemImage: "exclamationmark.triangle.fill"
+                        InlineBanner(
+                            message: "Tripod movement detected mid-set. Review reps carefully.",
+                            systemImage: "exclamationmark.triangle.fill",
+                            tone: .warning
                         )
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .background(Color.yellow, in: RoundedRectangle(cornerRadius: 12))
                     }
 
                     mediaOrBarPathCanvas
@@ -79,15 +75,15 @@ public struct PostSetVBTReviewView: View {
                     .frame(height: 360)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .overlay {
-                        BarPathOverlayCanvas(reps: viewModel.reps)
+                        BarPathCanvas(reps: viewModel.reps)
                             .allowsHitTesting(false)
                     }
             } else {
                 ZStack {
                     RoundedRectangle(cornerRadius: 16)
                         .fill(Color(.secondarySystemBackground))
-                    BarPathOverlayCanvas(reps: viewModel.reps)
-                        .padding(20)
+                    BarPathCanvas(reps: viewModel.reps)
+                        .padding(16)
                 }
                 .frame(height: 280)
                 .overlay(alignment: .bottomLeading) {
@@ -103,37 +99,32 @@ public struct PostSetVBTReviewView: View {
     }
 
     private var summaryGrid: some View {
-        HStack(spacing: 12) {
-            metricCard(
+        HStack(spacing: 8) {
+            MetricCard(
                 title: "Mean Vel",
-                value: viewModel.recording.meanVelocityMps.map { String(format: "%.2f m/s", $0) } ?? "—"
+                value: viewModel.recording.meanVelocityMps.map { String(format: "%.2f m/s", $0) } ?? "—",
+                alignment: .center,
+                prominent: false
             )
-            metricCard(
+            MetricCard(
                 title: "Peak Vel",
-                value: viewModel.recording.peakVelocityMps.map { String(format: "%.2f m/s", $0) } ?? "—"
+                value: viewModel.recording.peakVelocityMps.map { String(format: "%.2f m/s", $0) } ?? "—",
+                alignment: .center,
+                prominent: false
             )
-            metricCard(
+            MetricCard(
                 title: "Vel Loss",
-                value: viewModel.recording.velocityLossPct.map { String(format: "%.1f%%", $0) } ?? "—"
+                value: viewModel.recording.velocityLossPct.map { String(format: "%.1f%%", $0) } ?? "—",
+                alignment: .center,
+                prominent: false
             )
-            metricCard(
+            MetricCard(
                 title: "Mean ROM",
-                value: viewModel.recording.meanRomCm.map { String(format: "%.0f cm", $0) } ?? "—"
+                value: viewModel.recording.meanRomCm.map { String(format: "%.0f cm", $0) } ?? "—",
+                alignment: .center,
+                prominent: false
             )
         }
-    }
-
-    private func metricCard(title: String, value: String) -> some View {
-        VStack(spacing: 4) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.subheadline.monospacedDigit().weight(.semibold))
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var recalibrationRow: some View {
@@ -184,8 +175,10 @@ public struct PostSetVBTReviewView: View {
                         Image(systemName: rep.isExcluded ? "circle" : "checkmark.circle.fill")
                             .foregroundStyle(rep.isExcluded ? Color.secondary : Color.accentColor)
                             .font(.title3)
+                            .frame(minWidth: 44, minHeight: 44)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(rep.isExcluded ? "Include Rep \(rep.repNumber)" : "Exclude Rep \(rep.repNumber)")
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Rep \(rep.repNumber)")
@@ -207,46 +200,6 @@ public struct PostSetVBTReviewView: View {
                 }
                 .padding(12)
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
-            }
-        }
-    }
-}
-
-/// Renders normalised bar-path curves across all non-excluded repetitions.
-private struct BarPathOverlayCanvas: View {
-    let reps: [VBTRep]
-
-    var body: some View {
-        Canvas { context, size in
-            let activeReps = reps.filter { !$0.isExcluded && $0.barPath.count >= 2 }
-            let allPoints = activeReps.flatMap(\.barPath)
-            guard let minX = allPoints.map(\.xMeters).min(),
-                  let maxX = allPoints.map(\.xMeters).max(),
-                  let minY = allPoints.map(\.yMeters).min(),
-                  let maxY = allPoints.map(\.yMeters).max() else {
-                return
-            }
-
-            let spanX = max(0.25, maxX - minX)
-            let spanY = max(0.25, maxY - minY)
-            let pad: CGFloat = 16
-            let usableW = max(1, size.width - 2 * pad)
-            let usableH = max(1, size.height - 2 * pad)
-
-            for (idx, rep) in activeReps.enumerated() {
-                var path = Path()
-                for (ptIdx, pt) in rep.barPath.enumerated() {
-                    let nx = (pt.xMeters - minX) / spanX
-                    let ny = 1.0 - ((pt.yMeters - minY) / spanY)
-                    let point = CGPoint(x: pad + nx * usableW, y: pad + ny * usableH)
-                    if ptIdx == 0 {
-                        path.move(to: point)
-                    } else {
-                        path.addLine(to: point)
-                    }
-                }
-                let colour: Color = idx == 0 ? .green : .cyan.opacity(0.8)
-                context.stroke(path, with: .color(colour), lineWidth: 3)
             }
         }
     }

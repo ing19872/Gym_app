@@ -108,13 +108,12 @@ public struct ExerciseLibraryView: View {
                             vm.vbtOnly.toggle()
                         }
                     } label: {
-                        Label("VBT Ready", systemImage: "video.badge.waveform")
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(vm.vbtOnly ? Color.accentColor : Color.secondary.opacity(0.14))
-                            .foregroundStyle(vm.vbtOnly ? .white : .primary)
-                            .clipShape(Capsule())
+                        FilterChipLabel(
+                            title: "VBT Ready",
+                            systemImage: "video.badge.waveform",
+                            isActive: vm.vbtOnly,
+                            showsChevron: false
+                        )
                     }
                     .buttonStyle(.plain)
 
@@ -168,25 +167,6 @@ private struct ExerciseFilterKey: Equatable {
     let category: ExerciseCategory?
     let equipment: EquipmentType?
     let vbtOnly: Bool
-}
-
-private struct FilterChipLabel: View {
-    let title: String
-    let isActive: Bool
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(title)
-            Image(systemName: "chevron.down")
-                .font(.caption2.weight(.semibold))
-        }
-        .font(.subheadline.weight(.medium))
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(isActive ? Color.accentColor : Color.secondary.opacity(0.14))
-        .foregroundStyle(isActive ? .white : .primary)
-        .clipShape(Capsule())
-    }
 }
 
 private struct ExerciseRowView: View {
