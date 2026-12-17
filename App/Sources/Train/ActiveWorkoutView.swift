@@ -14,6 +14,8 @@ public struct ActiveWorkoutView: View {
     @State private var skipTarget: ActiveExerciseGroup?
     @State private var vbtTarget: (set: LoggedSet, exercise: Exercise)?
     @State private var heightEnabledSlots: Set<ExerciseSlotKey> = []
+    @State private var weightOverrideSlots: [ExerciseSlotKey: Bool] = [:]
+    @State private var rpeOverrideSlots: [ExerciseSlotKey: Bool] = [:]
 
     // Built-in hold / rest countdown timer
     @State private var timerRemainingSeconds: Int = 0
@@ -195,7 +197,19 @@ public struct ActiveWorkoutView: View {
     @ViewBuilder
     private func exerciseSection(group: ActiveExerciseGroup, vm: ActiveWorkoutViewModel) -> some View {
         let skippedReason = vm.skippedReason(blockLabel: group.blockLabel, exerciseId: group.exercise.id)
-        let showHeight = group.isJumpMovement || heightEnabledSlots.contains(group.id)
+        let firstSet = group.sets.first
+        let sampleProfile = firstSet.map {
+            ExerciseRecordingProfile.resolve(
+                exercise: group.exercise,
+                set: $0,
+                prescription: group.setPrescriptions[$0.setNumber]
+            )
+        }
+        let showHeight = (sampleProfile?.showsHeight ?? false) || heightEnabledSlots.contains(group.id)
+        let showWeightOverride = weightOverrideSlots[group.id]
+        let showRPEOverride = rpeOverrideSlots[group.id]
+        let effectiveShowsWeight = showWeightOverride ?? (sampleProfile?.showsWeight ?? false)
+        let effectiveShowsRPE = showRPEOverride ?? (sampleProfile?.showsRPE ?? false)
 
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
@@ -246,6 +260,16 @@ public struct ActiveWorkoutView: View {
                         Label("Add Set", systemImage: "plus")
                     }
                     Button {
+                        weightOverrideSlots[group.id] = !effectiveShowsWeight
+                    } label: {
+                        Label(effectiveShowsWeight ? "Hide Weight Input" : "Log Weight", systemImage: "scalemass")
+                    }
+                    Button {
+                        rpeOverrideSlots[group.id] = !effectiveShowsRPE
+                    } label: {
+                        Label(effectiveShowsRPE ? "Hide RPE Input" : "Log RPE", systemImage: "gauge.medium")
+                    }
+                    Button {
                         if heightEnabledSlots.contains(group.id) {
                             heightEnabledSlots.remove(group.id)
                         } else {
@@ -289,10 +313,23 @@ public struct ActiveWorkoutView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
             } else {
                 ForEach(group.sets) { set in
+                    let baseProfile = ExerciseRecordingProfile.resolve(
+                        exercise: group.exercise,
+                        set: set,
+                        prescription: group.setPrescriptions[set.setNumber]
+                    )
+                    let resolvedProfile = ExerciseRecordingProfile(
+                        showsWeight: showWeightOverride ?? baseProfile.showsWeight,
+                        showsReps: baseProfile.showsReps,
+                        showsDurationTimer: baseProfile.showsDurationTimer,
+                        showsDurationInput: baseProfile.showsDurationInput,
+                        showsRPE: showRPEOverride ?? baseProfile.showsRPE,
+                        showsHeight: baseProfile.showsHeight || heightEnabledSlots.contains(group.id)
+                    )
                     setLoggerRow(
                         set: set,
                         rx: group.setPrescriptions[set.setNumber],
-                        showHeight: showHeight,
+                        profile: resolvedProfile,
                         exercise: group.exercise,
                         vm: vm
                     )
@@ -305,7 +342,7 @@ public struct ActiveWorkoutView: View {
     private func setLoggerRow(
         set: LoggedSet,
         rx: SetPrescription?,
-        showHeight: Bool,
+        profile: ExerciseRecordingProfile,
         exercise: Exercise,
         vm: ActiveWorkoutViewModel
     ) -> some View {
@@ -366,40 +403,54 @@ public struct ActiveWorkoutView: View {
             }
 
             HStack(spacing: 8) {
-                // Weight input (ID-scoped atomic update prevents stale-snapshot clobbering)
-                TextField(set.isPerHand ? "\(set.weightUnit.rawValue)/hand" : set.weightUnit.rawValue, value: Binding(
-                    get: { set.weightValue },
-                    set: { newVal in
-                        Task { await vm.updateSet(id: set.id) { $0.weightValue = newVal } }
-                    }
-                ), format: .number)
-                .textFieldStyle(.roundedBorder)
-                .keyboardType(.decimalPad)
-                .frame(minWidth: 68)
-
-                // Reps or Duration
-                if exercise.defaultMetric == .duration || rx?.targetDurationMinSec != nil {
-                    TextField("sec", value: Binding(
-                        get: { set.durationSeconds },
+                // Weight input (only shown for loaded exercises or when toggled on)
+                if profile.showsWeight {
+                    TextField(set.isPerHand ? "\(set.weightUnit.rawValue)/hand" : set.weightUnit.rawValue, value: Binding(
+                        get: { set.weightValue },
                         set: { newVal in
-                            Task { await vm.updateSet(id: set.id) { $0.durationSeconds = newVal } }
+                            Task { await vm.updateSet(id: set.id) { $0.weightValue = newVal } }
                         }
                     ), format: .number)
                     .textFieldStyle(.roundedBorder)
-                    .keyboardType(.numberPad)
-                    .frame(width: 58)
+                    .keyboardType(.decimalPad)
+                    .frame(minWidth: 68)
+                }
 
-                    if let holdSec = rx?.targetDurationMinSec {
-                        Button {
-                            startTimer(seconds: holdSec)
-                        } label: {
-                            Image(systemName: "timer")
+                // Duration Timer + optional actual seconds input (for mobility, isometric holds, carries, conditioning)
+                if profile.showsDurationTimer {
+                    let timerSeconds = rx?.targetDurationMinSec ?? set.durationSeconds ?? 30
+                    let timerLabel: String = {
+                        if let minS = rx?.targetDurationMinSec, let maxS = rx?.targetDurationMaxSec, maxS > minS {
+                            return "\(formatTimer(minS))–\(formatTimer(maxS))"
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        return formatTimer(timerSeconds)
+                    }()
+
+                    Button {
+                        startTimer(seconds: timerSeconds)
+                    } label: {
+                        Label(timerLabel, systemImage: "play.fill")
+                            .font(.subheadline.monospacedDigit().weight(.semibold))
                     }
-                } else {
-                    TextField(rx?.targetReps.map { "\($0)" } ?? "reps", value: Binding(
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+
+                    if profile.showsDurationInput {
+                        TextField("\(timerSeconds)s", value: Binding(
+                            get: { set.durationSeconds },
+                            set: { newVal in
+                                Task { await vm.updateSet(id: set.id) { $0.durationSeconds = newVal } }
+                            }
+                        ), format: .number)
+                        .textFieldStyle(.roundedBorder)
+                        .keyboardType(.numberPad)
+                        .frame(width: 62)
+                    }
+                }
+
+                // Reps input (only shown for rep-based exercises)
+                if profile.showsReps {
+                    TextField(rx?.targetReps.map { "\($0) reps" } ?? "reps", value: Binding(
                         get: { set.repsCompleted },
                         set: { newVal in
                             Task { await vm.updateSet(id: set.id) { $0.repsCompleted = newVal } }
@@ -407,22 +458,24 @@ public struct ActiveWorkoutView: View {
                     ), format: .number)
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.numberPad)
-                    .frame(width: 54)
+                    .frame(width: 66)
                 }
 
-                // Actual RPE input
-                TextField("RPE", value: Binding(
-                    get: { set.rpeActual },
-                    set: { newVal in
-                        Task { await vm.updateSet(id: set.id) { $0.rpeActual = newVal } }
-                    }
-                ), format: .number)
-                .textFieldStyle(.roundedBorder)
-                .keyboardType(.decimalPad)
-                .frame(width: 50)
+                // Actual RPE input (only shown for strength/power working sets or when prescribed/toggled on)
+                if profile.showsRPE {
+                    TextField("RPE", value: Binding(
+                        get: { set.rpeActual },
+                        set: { newVal in
+                            Task { await vm.updateSet(id: set.id) { $0.rpeActual = newVal } }
+                        }
+                    ), format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .keyboardType(.decimalPad)
+                    .frame(width: 52)
+                }
 
-                // Optional box jump height (defaults unit from user preference: lb -> in, kg -> cm)
-                if showHeight {
+                // Optional box jump height (auto-shown for Box Jumps or when toggled on)
+                if profile.showsHeight {
                     let defaultHeightUnit: LengthUnit = (container.currentUser?.preferredWeightUnit == .kg) ? .centimetres : .inches
                     let activeUnit = set.heightUnit ?? defaultHeightUnit
                     TextField(activeUnit.rawValue, value: Binding(
@@ -438,7 +491,7 @@ public struct ActiveWorkoutView: View {
                     ), format: .number)
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.decimalPad)
-                    .frame(width: 52)
+                    .frame(width: 54)
                 }
 
                 Spacer(minLength: 4)

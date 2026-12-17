@@ -196,11 +196,16 @@ public final class ActiveWorkoutViewModel {
         set.isCompleted.toggle()
         set.completedAt = set.isCompleted ? Date() : nil
 
-        // If completing a set that still has no reps entered, default to its prescribed target reps.
-        if set.isCompleted, set.repsCompleted == nil {
+        // If completing a set with no reps/duration entered yet, default to its prescribed target so logging stays 1 tap.
+        if set.isCompleted {
             let key = ExerciseSlotKey(blockLabel: set.blockLabel, exerciseId: set.exerciseId)
-            if let targetReps = prescriptionsBySlot[key]?.sets.first(where: { $0.setNumber == set.setNumber })?.targetReps {
-                set.repsCompleted = targetReps
+            if let rx = prescriptionsBySlot[key]?.sets.first(where: { $0.setNumber == set.setNumber }) {
+                if set.repsCompleted == nil, let targetReps = rx.targetReps {
+                    set.repsCompleted = targetReps
+                }
+                if set.durationSeconds == nil, let targetDuration = rx.targetDurationMinSec {
+                    set.durationSeconds = targetDuration
+                }
             }
         }
 
