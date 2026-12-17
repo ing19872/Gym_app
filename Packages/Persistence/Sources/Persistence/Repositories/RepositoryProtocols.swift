@@ -92,6 +92,7 @@ public protocol ProgramRepository: Sendable {
 public protocol WorkoutRepository: Sendable {
     func startCycleRun(cycleTemplateId: UUID, ownerUserId: UUID) async throws -> CycleRun
     func fetchActiveCycleRuns() async throws -> [CycleRun]
+    func fetchSessions(cycleRunId: UUID) async throws -> [WorkoutSessionDetail]
     func startWorkoutSession(
         from sessionTemplateId: UUID?,
         cycleRunId: UUID?,

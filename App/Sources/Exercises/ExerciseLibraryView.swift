@@ -66,17 +66,17 @@ public struct ExerciseLibraryView: View {
         }
         .listStyle(.insetGrouped)
         .searchable(text: $bindableVM.searchText, prompt: "Search movements (e.g. Clean, Squat)")
-        .onChange(of: vm.searchText) { _, _ in
-            Task { await vm.loadExercises() }
-        }
-        .onChange(of: vm.selectedCategory) { _, _ in
-            Task { await vm.loadExercises() }
-        }
-        .onChange(of: vm.selectedEquipment) { _, _ in
-            Task { await vm.loadExercises() }
-        }
-        .onChange(of: vm.vbtOnly) { _, _ in
-            Task { await vm.loadExercises() }
+        .task(id: ExerciseFilterKey(
+            searchText: vm.searchText,
+            category: vm.selectedCategory,
+            equipment: vm.selectedEquipment,
+            vbtOnly: vm.vbtOnly
+        )) {
+            if !vm.searchText.isEmpty {
+                try? await Task.sleep(for: .milliseconds(120))
+                if Task.isCancelled { return }
+            }
+            await vm.loadExercises()
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -161,6 +161,13 @@ public struct ExerciseLibraryView: View {
         .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
         .listRowBackground(Color.clear)
     }
+}
+
+private struct ExerciseFilterKey: Equatable {
+    let searchText: String
+    let category: ExerciseCategory?
+    let equipment: EquipmentType?
+    let vbtOnly: Bool
 }
 
 private struct FilterChipLabel: View {

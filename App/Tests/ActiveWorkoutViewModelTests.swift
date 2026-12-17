@@ -98,4 +98,16 @@ import TrainingCore
     #expect(cleanHistory.count == 2)
     #expect(cleanHistory.last?.sets.first?.weightValue == 225.0)
     #expect(cleanHistory.last?.sets.first?.isCompleted == true)
+
+    // 5. Verify atomic ID-scoped updateSet preserves prior field edits and addExercise avoids block label collisions.
+    await vm2.updateSet(id: updatedTop.id) { $0.rpeActual = 8.5 }
+    let afterRPE = try #require(vm2.loggedSets.first { $0.id == updatedTop.id })
+    #expect(afterRPE.weightValue == 225.0)
+    #expect(afterRPE.isCompleted == true)
+    #expect(afterRPE.rpeActual == 8.5)
+
+    let squat = try #require(try await container.exerciseRepository.findByName("Barbell Back Squat"))
+    try await vm2.addExercise(squat, defaultUnit: .lb)
+    let addedBlock = try #require(vm2.loggedSets.first { $0.exerciseId == squat.id }?.blockLabel)
+    #expect(addedBlock != "E")
 }

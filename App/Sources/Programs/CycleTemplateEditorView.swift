@@ -159,18 +159,27 @@ public struct CycleTemplateEditorView: View {
         }
     }
 
+    private func mergedCycle(from current: CycleTemplate) -> CycleTemplate {
+        var updated = current
+        let trimmedName = cycleName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedName.isEmpty {
+            updated.name = trimmedName
+        }
+        updated.weeksCount = weeksCount
+        updated.daysPerWeek = daysPerWeek
+        let trimmedNotes = cycleNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.notes = trimmedNotes.isEmpty ? nil : trimmedNotes
+        return updated
+    }
+
     private func saveMetadata() async {
         guard let current = fullCycle else { return }
-        var updatedCycle = current.cycle
         let trimmed = cycleName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             errorMessage = ProgramsError.emptyName.localizedDescription
             return
         }
-        updatedCycle.name = trimmed
-        updatedCycle.weeksCount = weeksCount
-        updatedCycle.daysPerWeek = daysPerWeek
-        updatedCycle.notes = cycleNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : cycleNotes
+        let updatedCycle = mergedCycle(from: current.cycle)
 
         do {
             try await viewModel.saveCycle(FullCycleTemplate(cycle: updatedCycle, sessions: current.sessions))
@@ -189,7 +198,7 @@ public struct CycleTemplateEditorView: View {
         } else {
             sessions.append(updatedSession)
         }
-        try await viewModel.saveCycle(FullCycleTemplate(cycle: current.cycle, sessions: sessions))
+        try await viewModel.saveCycle(FullCycleTemplate(cycle: mergedCycle(from: current.cycle), sessions: sessions))
         await reload()
     }
 
@@ -210,7 +219,7 @@ public struct CycleTemplateEditorView: View {
         var sessions = current.sessions
         sessions.append(FullSessionTemplate(session: newSession, blocks: []))
         do {
-            try await viewModel.saveCycle(FullCycleTemplate(cycle: current.cycle, sessions: sessions))
+            try await viewModel.saveCycle(FullCycleTemplate(cycle: mergedCycle(from: current.cycle), sessions: sessions))
             await reload()
         } catch {
             errorMessage = error.localizedDescription
@@ -219,6 +228,9 @@ public struct CycleTemplateEditorView: View {
 
     private func duplicateWeek(from source: Int, to target: Int) async {
         do {
+            if let current = fullCycle {
+                try await viewModel.saveCycle(FullCycleTemplate(cycle: mergedCycle(from: current.cycle), sessions: current.sessions))
+            }
             try await viewModel.duplicateWeek(cycleId: cycleId, sourceWeek: source, targetWeek: target)
             await reload()
             statusBanner = "Duplicated Week \(source) into Week \(target)."

@@ -17,11 +17,28 @@ struct GymApp: App {
     var body: some Scene {
         WindowGroup {
             if let container {
-                RootTabView()
-                    .environment(container)
-                    .task {
-                        await container.bootstrap()
+                Group {
+                    if container.isBootstrapped {
+                        RootTabView()
+                    } else if let bootstrapError = container.bootstrapError {
+                        ContentUnavailableView {
+                            Label("Setup Failed", systemImage: "exclamationmark.triangle.fill")
+                        } description: {
+                            Text(bootstrapError)
+                        } actions: {
+                            Button("Retry") {
+                                Task { await container.bootstrap() }
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                    } else {
+                        ProgressView("Preparing your gym…")
                     }
+                }
+                .environment(container)
+                .task {
+                    await container.bootstrap()
+                }
             } else {
                 ContentUnavailableView(
                     "Database Unavailable",

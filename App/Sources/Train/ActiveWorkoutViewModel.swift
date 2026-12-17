@@ -172,6 +172,24 @@ public final class ActiveWorkoutViewModel {
         }
     }
 
+    /// Atomically mutates the latest in-memory `LoggedSet` by ID to prevent stale SwiftUI render snapshots from clobbering concurrent edits.
+    public func updateSet(id: UUID, mutate: (inout LoggedSet) -> Void) async {
+        guard let index = loggedSets.firstIndex(where: { $0.id == id }) else { return }
+        var latest = loggedSets[index]
+        mutate(&latest)
+        loggedSets[index] = latest
+
+        do {
+            try await workoutRepository.saveLoggedSet(latest)
+            if latest.setRole == .topSetRM, let weight = latest.weightValue, weight > 0 {
+                try await autoFillBackoffSets(from: latest)
+            }
+            errorMessage = nil
+        } catch {
+            errorMessage = "Could not save set: \(error.localizedDescription)"
+        }
+    }
+
     public func toggleSetCompleted(setId: UUID) async throws {
         guard let index = loggedSets.firstIndex(where: { $0.id == setId }) else { return }
         var set = loggedSets[index]
@@ -219,7 +237,11 @@ public final class ActiveWorkoutViewModel {
         exercisesById[exercise.id] = exercise
 
         let existingLabels = Set(loggedSets.map(\.blockLabel))
-        let nextLabel = ProgramsViewModel.blockLabel(for: existingLabels.count)
+        var nextIndex = existingLabels.count
+        while existingLabels.contains(ProgramsViewModel.blockLabel(for: nextIndex)) {
+            nextIndex += 1
+        }
+        let nextLabel = ProgramsViewModel.blockLabel(for: nextIndex)
         blockTypesByLabel[nextLabel] = .straight
 
         let newSet = LoggedSet(

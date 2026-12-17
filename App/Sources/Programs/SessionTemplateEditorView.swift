@@ -14,7 +14,7 @@ public struct SessionTemplateEditorView: View {
     @State private var notes: String = ""
     @State private var blocks: [BlockWithExercises] = []
 
-    @State private var pickingBlockIndex: Int?
+    @State private var pickingBlockId: UUID?
     @State private var errorMessage: String?
     @State private var savedNotice = false
 
@@ -42,16 +42,8 @@ public struct SessionTemplateEditorView: View {
                     .lineLimit(2...3)
             }
 
-            ForEach(blocks.indices, id: \.self) { blockIdx in
-                blockSection(at: blockIdx)
-            }
-            .onMove { from, to in
-                blocks.move(fromOffsets: from, toOffset: to)
-                blocks = ProgramsViewModel.relabelBlocks(blocks)
-            }
-            .onDelete { offsets in
-                blocks.remove(atOffsets: offsets)
-                blocks = ProgramsViewModel.relabelBlocks(blocks)
+            ForEach(blocks, id: \.block.id) { blockBundle in
+                blockSection(for: blockBundle)
             }
 
             Section {
@@ -66,8 +58,7 @@ public struct SessionTemplateEditorView: View {
         .navigationTitle(title.isEmpty ? "Edit Session" : title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                EditButton()
+            ToolbarItem(placement: .topBarTrailing) {
                 Button(savedNotice ? "Saved ✓" : "Save") {
                     Task { await saveSession() }
                 }
@@ -76,19 +67,19 @@ public struct SessionTemplateEditorView: View {
         }
         .task { await load() }
         .sheet(isPresented: Binding(
-            get: { pickingBlockIndex != nil },
-            set: { if !$0 { pickingBlockIndex = nil } }
+            get: { pickingBlockId != nil },
+            set: { if !$0 { pickingBlockId = nil } }
         )) {
             NavigationStack {
                 ExerciseLibraryView { selectedExercise in
-                    if let idx = pickingBlockIndex {
-                        addExercise(selectedExercise, toBlockAt: idx)
+                    if let blockId = pickingBlockId {
+                        addExercise(selectedExercise, toBlockId: blockId)
                     }
-                    pickingBlockIndex = nil
+                    pickingBlockId = nil
                 }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { pickingBlockIndex = nil }
+                        Button("Cancel") { pickingBlockId = nil }
                     }
                 }
             }
@@ -96,16 +87,18 @@ public struct SessionTemplateEditorView: View {
     }
 
     @ViewBuilder
-    private func blockSection(at blockIdx: Int) -> some View {
-        let blockBundle = blocks[blockIdx]
+    private func blockSection(for blockBundle: BlockWithExercises) -> some View {
+        let blockId = blockBundle.block.id
 
         Section {
             Picker("Block Style", selection: Binding(
-                get: { blocks[blockIdx].block.blockType },
+                get: { block(id: blockId)?.block.blockType ?? .straight },
                 set: { newType in
-                    var b = blocks[blockIdx].block
-                    b.blockType = newType
-                    blocks[blockIdx] = BlockWithExercises(block: b, exercises: blocks[blockIdx].exercises)
+                    updateBlock(id: blockId) { b in
+                        var updated = b.block
+                        updated.blockType = newType
+                        b = BlockWithExercises(block: updated, exercises: b.exercises)
+                    }
                 }
             )) {
                 Text("Straight").tag(BlockType.straight)
@@ -114,23 +107,47 @@ public struct SessionTemplateEditorView: View {
             }
             .pickerStyle(.segmented)
 
-            ForEach(blockBundle.exercises.indices, id: \.self) { exIdx in
-                exerciseEditorCard(blockIdx: blockIdx, exIdx: exIdx)
+            ForEach(blockBundle.exercises, id: \.prescription.id) { exBundle in
+                exerciseEditorCard(blockId: blockId, exBundle: exBundle)
             }
 
             Button {
-                pickingBlockIndex = blockIdx
+                pickingBlockId = blockId
             } label: {
                 Label("Add Exercise to Block \(blockBundle.block.label)", systemImage: "plus.circle")
             }
         } header: {
-            Text("Block \(blockBundle.block.label) · \(blockBundle.block.blockType.rawValue.capitalized)")
+            HStack {
+                Text("Block \(blockBundle.block.label) · \(blockBundle.block.blockType.rawValue.capitalized)")
+                Spacer()
+                Button {
+                    moveBlock(id: blockId, direction: -1)
+                } label: {
+                    Image(systemName: "arrow.up")
+                }
+                .disabled(blocks.first?.block.id == blockId)
+
+                Button {
+                    moveBlock(id: blockId, direction: 1)
+                } label: {
+                    Image(systemName: "arrow.down")
+                }
+                .disabled(blocks.last?.block.id == blockId)
+
+                Button(role: .destructive) {
+                    deleteBlock(id: blockId)
+                } label: {
+                    Image(systemName: "trash")
+                }
+            }
+            .buttonStyle(.borderless)
+            .font(.caption)
         }
     }
 
     @ViewBuilder
-    private func exerciseEditorCard(blockIdx: Int, exIdx: Int) -> some View {
-        let exBundle = blocks[blockIdx].exercises[exIdx]
+    private func exerciseEditorCard(blockId: UUID, exBundle: ExercisePrescriptionBundle) -> some View {
+        let rxId = exBundle.prescription.id
 
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -138,7 +155,7 @@ public struct SessionTemplateEditorView: View {
                     .font(.headline)
                 Spacer()
                 Button(role: .destructive) {
-                    removeExercise(at: exIdx, inBlock: blockIdx)
+                    removeExercise(rxId: rxId, inBlockId: blockId)
                 } label: {
                     Image(systemName: "trash")
                         .font(.caption)
@@ -148,18 +165,18 @@ public struct SessionTemplateEditorView: View {
 
             HStack(spacing: 12) {
                 TextField("Tempo (e.g. 5-3-X-0)", text: Binding(
-                    get: { blocks[blockIdx].exercises[exIdx].prescription.tempo ?? "" },
+                    get: { exercise(blockId: blockId, rxId: rxId)?.prescription.tempo ?? "" },
                     set: { newVal in
-                        updatePrescription(blockIdx: blockIdx, exIdx: exIdx) { $0.tempo = newVal.isEmpty ? nil : newVal }
+                        updatePrescription(blockId: blockId, rxId: rxId) { $0.tempo = newVal.isEmpty ? nil : newVal }
                     }
                 ))
                 .textFieldStyle(.roundedBorder)
                 .font(.caption)
 
                 TextField("Rest (s)", value: Binding(
-                    get: { blocks[blockIdx].exercises[exIdx].prescription.restSeconds },
+                    get: { exercise(blockId: blockId, rxId: rxId)?.prescription.restSeconds },
                     set: { newVal in
-                        updatePrescription(blockIdx: blockIdx, exIdx: exIdx) { $0.restSeconds = newVal }
+                        updatePrescription(blockId: blockId, rxId: rxId) { $0.restSeconds = newVal }
                     }
                 ), format: .number)
                 .textFieldStyle(.roundedBorder)
@@ -169,22 +186,21 @@ public struct SessionTemplateEditorView: View {
             }
 
             TextField("Coaching cues (e.g. 5s eccentric, explode up)", text: Binding(
-                get: { blocks[blockIdx].exercises[exIdx].prescription.cues ?? "" },
+                get: { exercise(blockId: blockId, rxId: rxId)?.prescription.cues ?? "" },
                 set: { newVal in
-                    updatePrescription(blockIdx: blockIdx, exIdx: exIdx) { $0.cues = newVal.isEmpty ? nil : newVal }
+                    updatePrescription(blockId: blockId, rxId: rxId) { $0.cues = newVal.isEmpty ? nil : newVal }
                 }
             ))
             .textFieldStyle(.roundedBorder)
             .font(.caption)
 
-            // Per-Set Prescriptions
-            ForEach(exBundle.sets.indices, id: \.self) { setIdx in
-                setRow(blockIdx: blockIdx, exIdx: exIdx, setIdx: setIdx)
+            ForEach(exBundle.sets, id: \.id) { setRx in
+                setRow(blockId: blockId, rxId: rxId, exercise: exBundle.exercise, setRx: setRx)
             }
 
             HStack(spacing: 12) {
                 Button {
-                    addSet(blockIdx: blockIdx, exIdx: exIdx, copyPrevious: false)
+                    addSet(blockId: blockId, rxId: rxId, copyPrevious: false)
                 } label: {
                     Label("Add Set", systemImage: "plus")
                         .font(.caption.weight(.medium))
@@ -193,7 +209,7 @@ public struct SessionTemplateEditorView: View {
 
                 if !exBundle.sets.isEmpty {
                     Button {
-                        addSet(blockIdx: blockIdx, exIdx: exIdx, copyPrevious: true)
+                        addSet(blockId: blockId, rxId: rxId, copyPrevious: true)
                     } label: {
                         Label("Duplicate Last", systemImage: "doc.on.doc")
                             .font(.caption.weight(.medium))
@@ -206,8 +222,8 @@ public struct SessionTemplateEditorView: View {
     }
 
     @ViewBuilder
-    private func setRow(blockIdx: Int, exIdx: Int, setIdx: Int) -> some View {
-        let setRx = blocks[blockIdx].exercises[exIdx].sets[setIdx]
+    private func setRow(blockId: UUID, rxId: UUID, exercise: Exercise, setRx: SetPrescription) -> some View {
+        let setId = setRx.id
 
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -216,8 +232,8 @@ public struct SessionTemplateEditorView: View {
                     .frame(width: 42, alignment: .leading)
 
                 Picker("Role", selection: Binding(
-                    get: { setRx.setRole },
-                    set: { role in updateSet(blockIdx: blockIdx, exIdx: exIdx, setIdx: setIdx) { $0.setRole = role } }
+                    get: { set(blockId: blockId, rxId: rxId, setId: setId)?.setRole ?? .working },
+                    set: { role in updateSet(blockId: blockId, rxId: rxId, setId: setId) { $0.setRole = role } }
                 )) {
                     Text("Work").tag(SetRole.working)
                     Text("Warm-up").tag(SetRole.warmup)
@@ -231,29 +247,49 @@ public struct SessionTemplateEditorView: View {
                 .labelsHidden()
                 .pickerStyle(.menu)
 
-                TextField("Reps", value: Binding(
-                    get: { setRx.targetReps },
-                    set: { reps in updateSet(blockIdx: blockIdx, exIdx: exIdx, setIdx: setIdx) { $0.targetReps = reps } }
-                ), format: .number)
-                .textFieldStyle(.roundedBorder)
-                .keyboardType(.numberPad)
-                .frame(width: 54)
-                .font(.caption)
+                if exercise.defaultMetric == .duration {
+                    TextField("Min s", value: Binding(
+                        get: { set(blockId: blockId, rxId: rxId, setId: setId)?.targetDurationMinSec },
+                        set: { val in updateSet(blockId: blockId, rxId: rxId, setId: setId) { $0.targetDurationMinSec = val } }
+                    ), format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .keyboardType(.numberPad)
+                    .frame(width: 54)
+                    .font(.caption)
 
-                Picker("Scope", selection: Binding(
-                    get: { setRx.repsScope },
-                    set: { scope in updateSet(blockIdx: blockIdx, exIdx: exIdx, setIdx: setIdx) { $0.repsScope = scope } }
-                )) {
-                    Text("Total").tag(RepsScope.total)
-                    Text("Each").tag(RepsScope.each)
+                    TextField("Max s", value: Binding(
+                        get: { set(blockId: blockId, rxId: rxId, setId: setId)?.targetDurationMaxSec },
+                        set: { val in updateSet(blockId: blockId, rxId: rxId, setId: setId) { $0.targetDurationMaxSec = val } }
+                    ), format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .keyboardType(.numberPad)
+                    .frame(width: 54)
+                    .font(.caption)
+                } else {
+                    TextField("Reps", value: Binding(
+                        get: { set(blockId: blockId, rxId: rxId, setId: setId)?.targetReps },
+                        set: { reps in updateSet(blockId: blockId, rxId: rxId, setId: setId) { $0.targetReps = reps } }
+                    ), format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .keyboardType(.numberPad)
+                    .frame(width: 54)
+                    .font(.caption)
+
+                    Picker("Scope", selection: Binding(
+                        get: { set(blockId: blockId, rxId: rxId, setId: setId)?.repsScope ?? .total },
+                        set: { scope in updateSet(blockId: blockId, rxId: rxId, setId: setId) { $0.repsScope = scope } }
+                    )) {
+                        Text("Total").tag(RepsScope.total)
+                        Text("Each").tag(RepsScope.each)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
 
                 Spacer()
 
                 Button(role: .destructive) {
-                    deleteSet(blockIdx: blockIdx, exIdx: exIdx, setIdx: setIdx)
+                    deleteSet(blockId: blockId, rxId: rxId, setId: setId)
                 } label: {
                     Image(systemName: "minus.circle")
                         .font(.caption)
@@ -263,17 +299,17 @@ public struct SessionTemplateEditorView: View {
 
             HStack(spacing: 8) {
                 TextField("RPE", value: Binding(
-                    get: { setRx.targetRpe },
-                    set: { rpe in updateSet(blockIdx: blockIdx, exIdx: exIdx, setIdx: setIdx) { $0.targetRpe = rpe } }
+                    get: { set(blockId: blockId, rxId: rxId, setId: setId)?.targetRpe },
+                    set: { rpe in updateSet(blockId: blockId, rxId: rxId, setId: setId) { $0.targetRpe = rpe } }
                 ), format: .number)
                 .textFieldStyle(.roundedBorder)
                 .keyboardType(.decimalPad)
-                .frame(width: 56)
+                .frame(width: 54)
                 .font(.caption)
 
                 Picker("Load", selection: Binding(
-                    get: { setRx.loadPrescriptionType },
-                    set: { loadType in updateSet(blockIdx: blockIdx, exIdx: exIdx, setIdx: setIdx) { $0.loadPrescriptionType = loadType } }
+                    get: { set(blockId: blockId, rxId: rxId, setId: setId)?.loadPrescriptionType ?? .manual },
+                    set: { loadType in updateSet(blockId: blockId, rxId: rxId, setId: setId) { $0.loadPrescriptionType = loadType } }
                 )) {
                     Text("Manual").tag(LoadPrescriptionType.manual)
                     Text("% Top Set").tag(LoadPrescriptionType.percentTopSet)
@@ -284,29 +320,53 @@ public struct SessionTemplateEditorView: View {
 
                 if setRx.loadPrescriptionType != .manual {
                     TextField("%", value: Binding(
-                        get: { setRx.loadPercentage },
-                        set: { pct in updateSet(blockIdx: blockIdx, exIdx: exIdx, setIdx: setIdx) { $0.loadPercentage = pct } }
+                        get: { set(blockId: blockId, rxId: rxId, setId: setId)?.loadPercentage },
+                        set: { pct in updateSet(blockId: blockId, rxId: rxId, setId: setId) { $0.loadPercentage = pct } }
                     ), format: .number)
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.decimalPad)
-                    .frame(width: 54)
+                    .frame(width: 52)
                     .font(.caption)
                 }
 
                 Toggle("AMRAP", isOn: Binding(
-                    get: { setRx.isAmrap },
-                    set: { amrap in updateSet(blockIdx: blockIdx, exIdx: exIdx, setIdx: setIdx) { $0.isAmrap = amrap } }
+                    get: { set(blockId: blockId, rxId: rxId, setId: setId)?.isAmrap ?? false },
+                    set: { amrap in updateSet(blockId: blockId, rxId: rxId, setId: setId) { $0.isAmrap = amrap } }
                 ))
                 .toggleStyle(.button)
                 .font(.caption2)
             }
+
+            TextField("Load hint (e.g. 10-20 lb each, weight optional)", text: Binding(
+                get: { set(blockId: blockId, rxId: rxId, setId: setId)?.loadHint ?? "" },
+                set: { val in updateSet(blockId: blockId, rxId: rxId, setId: setId) { $0.loadHint = val.isEmpty ? nil : val } }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .font(.caption2)
         }
         .padding(8)
         .background(Color.secondary.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
-    // MARK: - Mutations
+    // MARK: - Safe ID-Based Lookups & Mutations
+
+    private func block(id: UUID) -> BlockWithExercises? {
+        blocks.first { $0.block.id == id }
+    }
+
+    private func exercise(blockId: UUID, rxId: UUID) -> ExercisePrescriptionBundle? {
+        block(id: blockId)?.exercises.first { $0.prescription.id == rxId }
+    }
+
+    private func set(blockId: UUID, rxId: UUID, setId: UUID) -> SetPrescription? {
+        exercise(blockId: blockId, rxId: rxId)?.sets.first { $0.id == setId }
+    }
+
+    private func updateBlock(id: UUID, mutate: (inout BlockWithExercises) -> Void) {
+        guard let idx = blocks.firstIndex(where: { $0.block.id == id }) else { return }
+        mutate(&blocks[idx])
+    }
 
     private func load() async {
         do {
@@ -323,108 +383,138 @@ public struct SessionTemplateEditorView: View {
     private func addBlock() {
         guard let session = sessionTemplate else { return }
         let label = ProgramsViewModel.blockLabel(for: blocks.count)
-        let block = BlockTemplate(
+        let newBlock = BlockTemplate(
             sessionTemplateId: session.id,
             label: label,
             orderIndex: blocks.count,
             blockType: .straight
         )
-        blocks.append(BlockWithExercises(block: block, exercises: []))
+        blocks.append(BlockWithExercises(block: newBlock, exercises: []))
     }
 
-    private func addExercise(_ exercise: Exercise, toBlockAt blockIdx: Int) {
-        let block = blocks[blockIdx].block
-        var exercises = blocks[blockIdx].exercises
-        let rx = ExercisePrescription(
-            blockTemplateId: block.id,
-            exerciseId: exercise.id,
-            orderIndex: exercises.count
-        )
-        let defaultSet = SetPrescription(
-            exercisePrescriptionId: rx.id,
-            setNumber: 1,
-            setRole: .working,
-            targetReps: exercise.defaultMetric == .reps ? 8 : nil,
-            repsScope: exercise.isUnilateral ? .each : .total,
-            targetDurationMinSec: exercise.defaultMetric == .duration ? 30 : nil
-        )
-        exercises.append(ExercisePrescriptionBundle(prescription: rx, exercise: exercise, sets: [defaultSet]))
-        blocks[blockIdx] = BlockWithExercises(block: block, exercises: exercises)
+    private func moveBlock(id: UUID, direction: Int) {
+        guard let idx = blocks.firstIndex(where: { $0.block.id == id }) else { return }
+        let target = idx + direction
+        guard blocks.indices.contains(target) else { return }
+        blocks.swapAt(idx, target)
+        blocks = ProgramsViewModel.relabelBlocks(blocks)
     }
 
-    private func removeExercise(at exIdx: Int, inBlock blockIdx: Int) {
-        var exercises = blocks[blockIdx].exercises
-        exercises.remove(at: exIdx)
-        let reordered = exercises.enumerated().map { idx, item in
-            var rx = item.prescription
-            rx.orderIndex = idx
-            return ExercisePrescriptionBundle(prescription: rx, exercise: item.exercise, sets: item.sets)
-        }
-        blocks[blockIdx] = BlockWithExercises(block: blocks[blockIdx].block, exercises: reordered)
+    private func deleteBlock(id: UUID) {
+        blocks.removeAll { $0.block.id == id }
+        blocks = ProgramsViewModel.relabelBlocks(blocks)
     }
 
-    private func updatePrescription(blockIdx: Int, exIdx: Int, mutate: (inout ExercisePrescription) -> Void) {
-        var exercises = blocks[blockIdx].exercises
-        var rx = exercises[exIdx].prescription
-        mutate(&rx)
-        exercises[exIdx] = ExercisePrescriptionBundle(prescription: rx, exercise: exercises[exIdx].exercise, sets: exercises[exIdx].sets)
-        blocks[blockIdx] = BlockWithExercises(block: blocks[blockIdx].block, exercises: exercises)
-    }
-
-    private func addSet(blockIdx: Int, exIdx: Int, copyPrevious: Bool) {
-        var exercises = blocks[blockIdx].exercises
-        let item = exercises[exIdx]
-        var sets = item.sets
-        let nextNum = sets.count + 1
-        let newSet: SetPrescription
-        if copyPrevious, let prev = sets.last {
-            newSet = SetPrescription(
-                exercisePrescriptionId: item.prescription.id,
-                setNumber: nextNum,
-                setRole: prev.setRole,
-                targetReps: prev.targetReps,
-                repsScope: prev.repsScope,
-                isAmrap: prev.isAmrap,
-                targetDurationMinSec: prev.targetDurationMinSec,
-                targetDurationMaxSec: prev.targetDurationMaxSec,
-                targetRpe: prev.targetRpe,
-                loadPrescriptionType: prev.loadPrescriptionType,
-                loadPercentage: prev.loadPercentage,
-                loadHint: prev.loadHint
+    private func addExercise(_ exercise: Exercise, toBlockId blockId: UUID) {
+        updateBlock(id: blockId) { bundle in
+            var exercises = bundle.exercises
+            let rx = ExercisePrescription(
+                blockTemplateId: bundle.block.id,
+                exerciseId: exercise.id,
+                orderIndex: exercises.count
             )
-        } else {
-            newSet = SetPrescription(
-                exercisePrescriptionId: item.prescription.id,
-                setNumber: nextNum,
+            let defaultSet = SetPrescription(
+                exercisePrescriptionId: rx.id,
+                setNumber: 1,
                 setRole: .working,
-                targetReps: 8,
-                repsScope: item.exercise.isUnilateral ? .each : .total
+                targetReps: exercise.defaultMetric == .reps ? 8 : nil,
+                repsScope: exercise.isUnilateral ? .each : .total,
+                targetDurationMinSec: exercise.defaultMetric == .duration ? 30 : nil
             )
+            exercises.append(ExercisePrescriptionBundle(prescription: rx, exercise: exercise, sets: [defaultSet]))
+            bundle = BlockWithExercises(block: bundle.block, exercises: exercises)
         }
-        sets.append(newSet)
-        exercises[exIdx] = ExercisePrescriptionBundle(prescription: item.prescription, exercise: item.exercise, sets: sets)
-        blocks[blockIdx] = BlockWithExercises(block: blocks[blockIdx].block, exercises: exercises)
     }
 
-    private func updateSet(blockIdx: Int, exIdx: Int, setIdx: Int, mutate: (inout SetPrescription) -> Void) {
-        var exercises = blocks[blockIdx].exercises
-        let item = exercises[exIdx]
-        var sets = item.sets
-        mutate(&sets[setIdx])
-        exercises[exIdx] = ExercisePrescriptionBundle(prescription: item.prescription, exercise: item.exercise, sets: sets)
-        blocks[blockIdx] = BlockWithExercises(block: blocks[blockIdx].block, exercises: exercises)
+    private func removeExercise(rxId: UUID, inBlockId blockId: UUID) {
+        updateBlock(id: blockId) { bundle in
+            var exercises = bundle.exercises
+            exercises.removeAll { $0.prescription.id == rxId }
+            let reordered = exercises.enumerated().map { idx, item in
+                var rx = item.prescription
+                rx.orderIndex = idx
+                return ExercisePrescriptionBundle(prescription: rx, exercise: item.exercise, sets: item.sets)
+            }
+            bundle = BlockWithExercises(block: bundle.block, exercises: reordered)
+        }
     }
 
-    private func deleteSet(blockIdx: Int, exIdx: Int, setIdx: Int) {
-        var exercises = blocks[blockIdx].exercises
-        let item = exercises[exIdx]
-        var sets = item.sets
-        sets.remove(at: setIdx)
-        for i in sets.indices {
-            sets[i].setNumber = i + 1
+    private func updatePrescription(blockId: UUID, rxId: UUID, mutate: (inout ExercisePrescription) -> Void) {
+        updateBlock(id: blockId) { bundle in
+            var exercises = bundle.exercises
+            guard let exIdx = exercises.firstIndex(where: { $0.prescription.id == rxId }) else { return }
+            var rx = exercises[exIdx].prescription
+            mutate(&rx)
+            exercises[exIdx] = ExercisePrescriptionBundle(prescription: rx, exercise: exercises[exIdx].exercise, sets: exercises[exIdx].sets)
+            bundle = BlockWithExercises(block: bundle.block, exercises: exercises)
         }
-        exercises[exIdx] = ExercisePrescriptionBundle(prescription: item.prescription, exercise: item.exercise, sets: sets)
-        blocks[blockIdx] = BlockWithExercises(block: blocks[blockIdx].block, exercises: exercises)
+    }
+
+    private func addSet(blockId: UUID, rxId: UUID, copyPrevious: Bool) {
+        updateBlock(id: blockId) { bundle in
+            var exercises = bundle.exercises
+            guard let exIdx = exercises.firstIndex(where: { $0.prescription.id == rxId }) else { return }
+            let item = exercises[exIdx]
+            var sets = item.sets
+            let nextNum = sets.count + 1
+            let newSet: SetPrescription
+            if copyPrevious, let prev = sets.last {
+                newSet = SetPrescription(
+                    exercisePrescriptionId: item.prescription.id,
+                    setNumber: nextNum,
+                    setRole: prev.setRole,
+                    targetReps: prev.targetReps,
+                    repsScope: prev.repsScope,
+                    isAmrap: prev.isAmrap,
+                    targetDurationMinSec: prev.targetDurationMinSec,
+                    targetDurationMaxSec: prev.targetDurationMaxSec,
+                    targetRpe: prev.targetRpe,
+                    loadPrescriptionType: prev.loadPrescriptionType,
+                    loadPercentage: prev.loadPercentage,
+                    loadHint: prev.loadHint
+                )
+            } else {
+                newSet = SetPrescription(
+                    exercisePrescriptionId: item.prescription.id,
+                    setNumber: nextNum,
+                    setRole: .working,
+                    targetReps: item.exercise.defaultMetric == .reps ? 8 : nil,
+                    repsScope: item.exercise.isUnilateral ? .each : .total,
+                    targetDurationMinSec: item.exercise.defaultMetric == .duration ? 30 : nil
+                )
+            }
+            sets.append(newSet)
+            exercises[exIdx] = ExercisePrescriptionBundle(prescription: item.prescription, exercise: item.exercise, sets: sets)
+            bundle = BlockWithExercises(block: bundle.block, exercises: exercises)
+        }
+    }
+
+    private func updateSet(blockId: UUID, rxId: UUID, setId: UUID, mutate: (inout SetPrescription) -> Void) {
+        updateBlock(id: blockId) { bundle in
+            var exercises = bundle.exercises
+            guard let exIdx = exercises.firstIndex(where: { $0.prescription.id == rxId }) else { return }
+            let item = exercises[exIdx]
+            var sets = item.sets
+            guard let setIdx = sets.firstIndex(where: { $0.id == setId }) else { return }
+            mutate(&sets[setIdx])
+            exercises[exIdx] = ExercisePrescriptionBundle(prescription: item.prescription, exercise: item.exercise, sets: sets)
+            bundle = BlockWithExercises(block: bundle.block, exercises: exercises)
+        }
+    }
+
+    private func deleteSet(blockId: UUID, rxId: UUID, setId: UUID) {
+        updateBlock(id: blockId) { bundle in
+            var exercises = bundle.exercises
+            guard let exIdx = exercises.firstIndex(where: { $0.prescription.id == rxId }) else { return }
+            let item = exercises[exIdx]
+            var sets = item.sets
+            sets.removeAll { $0.id == setId }
+            for i in sets.indices {
+                sets[i].setNumber = i + 1
+            }
+            exercises[exIdx] = ExercisePrescriptionBundle(prescription: item.prescription, exercise: item.exercise, sets: sets)
+            bundle = BlockWithExercises(block: bundle.block, exercises: exercises)
+        }
     }
 
     private func saveSession() async {
@@ -435,7 +525,8 @@ public struct SessionTemplateEditorView: View {
             return
         }
         session.title = trimmed
-        session.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : notes
+        let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        session.notes = trimmedNotes.isEmpty ? nil : trimmedNotes
         let relabelled = ProgramsViewModel.relabelBlocks(blocks)
         blocks = relabelled
 

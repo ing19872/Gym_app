@@ -47,15 +47,21 @@ public struct ActiveWorkoutView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Finish") {
                         Task {
-                            timerTask?.cancel()
-                            try? await viewModel?.finishWorkout()
-                            dismiss()
+                            guard let vm = viewModel else { return }
+                            do {
+                                try await vm.finishWorkout()
+                                timerTask?.cancel()
+                                dismiss()
+                            } catch {
+                                vm.errorMessage = "Could not finish workout: \(error.localizedDescription)"
+                            }
                         }
                     }
                     .fontWeight(.semibold)
                 }
             }
         }
+        .onDisappear { timerTask?.cancel() }
         .sensoryFeedback(.impact(weight: .medium), trigger: hapticCounter)
         .task {
             if viewModel == nil, let user = container.currentUser {
@@ -120,7 +126,13 @@ public struct ActiveWorkoutView: View {
             NavigationStack {
                 ExerciseLibraryView { exercise in
                     let unit = container.currentUser?.preferredWeightUnit ?? .lb
-                    Task { try? await vm.addExercise(exercise, defaultUnit: unit) }
+                    Task {
+                        do {
+                            try await vm.addExercise(exercise, defaultUnit: unit)
+                        } catch {
+                            vm.errorMessage = "Could not add exercise: \(error.localizedDescription)"
+                        }
+                    }
                     isShowingExercisePicker = false
                 }
                 .toolbar {
@@ -133,7 +145,11 @@ public struct ActiveWorkoutView: View {
         .sheet(item: $skipTarget) { group in
             SkipExerciseSheet(exerciseName: group.exercise.name) { reason in
                 Task {
-                    try? await vm.skipExercise(blockLabel: group.blockLabel, exerciseId: group.exercise.id, reason: reason)
+                    do {
+                        try await vm.skipExercise(blockLabel: group.blockLabel, exerciseId: group.exercise.id, reason: reason)
+                    } catch {
+                        vm.errorMessage = "Could not skip exercise: \(error.localizedDescription)"
+                    }
                 }
             }
         }
@@ -219,7 +235,13 @@ public struct ActiveWorkoutView: View {
                     }
                     Button {
                         let unit = container.currentUser?.preferredWeightUnit ?? .lb
-                        Task { try? await vm.addSet(blockLabel: group.blockLabel, exerciseId: group.exercise.id, defaultUnit: unit) }
+                        Task {
+                            do {
+                                try await vm.addSet(blockLabel: group.blockLabel, exerciseId: group.exercise.id, defaultUnit: unit)
+                            } catch {
+                                vm.errorMessage = "Could not add set: \(error.localizedDescription)"
+                            }
+                        }
                     } label: {
                         Label("Add Set", systemImage: "plus")
                     }
@@ -305,8 +327,27 @@ public struct ActiveWorkoutView: View {
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Color.accentColor)
                 }
+                if rx?.isAmrap == true {
+                    Text("AMRAP")
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.orange.opacity(0.18))
+                        .foregroundStyle(.orange)
+                        .clipShape(Capsule())
+                }
+                if set.repsScope == .each {
+                    Text("Each side")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 if let targetRpe = rx?.targetRpe {
                     Text("Target RPE \(String(format: "%.0f", targetRpe))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                if let hint = rx?.loadHint, !hint.isEmpty {
+                    Text(hint)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -325,32 +366,28 @@ public struct ActiveWorkoutView: View {
             }
 
             HStack(spacing: 8) {
-                // Weight input
+                // Weight input (ID-scoped atomic update prevents stale-snapshot clobbering)
                 TextField(set.isPerHand ? "\(set.weightUnit.rawValue)/hand" : set.weightUnit.rawValue, value: Binding(
                     get: { set.weightValue },
                     set: { newVal in
-                        var copy = set
-                        copy.weightValue = newVal
-                        Task { try? await vm.updateSet(copy) }
+                        Task { await vm.updateSet(id: set.id) { $0.weightValue = newVal } }
                     }
                 ), format: .number)
                 .textFieldStyle(.roundedBorder)
                 .keyboardType(.decimalPad)
-                .frame(minWidth: 74)
+                .frame(minWidth: 68)
 
                 // Reps or Duration
                 if exercise.defaultMetric == .duration || rx?.targetDurationMinSec != nil {
                     TextField("sec", value: Binding(
                         get: { set.durationSeconds },
                         set: { newVal in
-                            var copy = set
-                            copy.durationSeconds = newVal
-                            Task { try? await vm.updateSet(copy) }
+                            Task { await vm.updateSet(id: set.id) { $0.durationSeconds = newVal } }
                         }
                     ), format: .number)
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.numberPad)
-                    .frame(width: 64)
+                    .frame(width: 58)
 
                     if let holdSec = rx?.targetDurationMinSec {
                         Button {
@@ -365,30 +402,43 @@ public struct ActiveWorkoutView: View {
                     TextField(rx?.targetReps.map { "\($0)" } ?? "reps", value: Binding(
                         get: { set.repsCompleted },
                         set: { newVal in
-                            var copy = set
-                            copy.repsCompleted = newVal
-                            Task { try? await vm.updateSet(copy) }
+                            Task { await vm.updateSet(id: set.id) { $0.repsCompleted = newVal } }
                         }
                     ), format: .number)
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.numberPad)
-                    .frame(width: 58)
+                    .frame(width: 54)
                 }
 
-                // Optional box jump height
+                // Actual RPE input
+                TextField("RPE", value: Binding(
+                    get: { set.rpeActual },
+                    set: { newVal in
+                        Task { await vm.updateSet(id: set.id) { $0.rpeActual = newVal } }
+                    }
+                ), format: .number)
+                .textFieldStyle(.roundedBorder)
+                .keyboardType(.decimalPad)
+                .frame(width: 50)
+
+                // Optional box jump height (defaults unit from user preference: lb -> in, kg -> cm)
                 if showHeight {
-                    TextField("in", value: Binding(
+                    let defaultHeightUnit: LengthUnit = (container.currentUser?.preferredWeightUnit == .kg) ? .centimetres : .inches
+                    let activeUnit = set.heightUnit ?? defaultHeightUnit
+                    TextField(activeUnit.rawValue, value: Binding(
                         get: { set.heightValue },
                         set: { newVal in
-                            var copy = set
-                            copy.heightValue = newVal
-                            copy.heightUnit = copy.heightUnit ?? .inches
-                            Task { try? await vm.updateSet(copy) }
+                            Task {
+                                await vm.updateSet(id: set.id) {
+                                    $0.heightValue = newVal
+                                    $0.heightUnit = $0.heightUnit ?? defaultHeightUnit
+                                }
+                            }
                         }
                     ), format: .number)
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.decimalPad)
-                    .frame(width: 56)
+                    .frame(width: 52)
                 }
 
                 Spacer(minLength: 4)
@@ -396,7 +446,13 @@ public struct ActiveWorkoutView: View {
                 // 44x44pt one-tap gym-floor completion button
                 Button {
                     hapticCounter += 1
-                    Task { try? await vm.toggleSetCompleted(setId: set.id) }
+                    Task {
+                        do {
+                            try await vm.toggleSetCompleted(setId: set.id)
+                        } catch {
+                            vm.errorMessage = "Could not complete set: \(error.localizedDescription)"
+                        }
+                    }
                 } label: {
                     Image(systemName: set.isCompleted ? "checkmark.circle.fill" : "circle")
                         .font(.title2)

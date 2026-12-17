@@ -34,13 +34,8 @@ public struct RootTabView: View {
             }
 
             NavigationStack {
-                ContentUnavailableView(
-                    "Progress & Velocity",
-                    systemImage: "chart.xyaxis.line",
-                    description: Text("Cycle comparisons, e1RM, and velocity-at-load trends will live here (Task 11).")
-                )
-                .navigationTitle("Progress")
-                .toolbar { settingsToolbarItem }
+                ProgressDashboardView()
+                    .toolbar { settingsToolbarItem }
             }
             .tabItem {
                 Label("Progress", systemImage: "chart.xyaxis.line")
