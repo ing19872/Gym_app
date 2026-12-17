@@ -47,6 +47,32 @@ public struct SQLiteWorkoutRepository: WorkoutRepository, Sendable {
         }
     }
 
+    public func fetchSessions(cycleRunId: UUID) async throws -> [WorkoutSessionDetail] {
+        try await database.dbWriter.read { db in
+            let sessionRecords = try WorkoutSessionRecord
+                .filter(Column("cycle_run_id") == cycleRunId.uuidString)
+                .filter(Column("deleted_at") == nil)
+                .order(Column("performed_at").asc)
+                .fetchAll(db)
+
+            var details: [WorkoutSessionDetail] = []
+            for sRecord in sessionRecords {
+                let setRecords = try LoggedSetRecord
+                    .filter(Column("workout_session_id") == sRecord.id)
+                    .filter(Column("deleted_at") == nil)
+                    .order(Column("block_label").asc, Column("exercise_order").asc, Column("set_number").asc)
+                    .fetchAll(db)
+                details.append(
+                    WorkoutSessionDetail(
+                        session: try sRecord.toDomain(),
+                        loggedSets: try setRecords.map { try $0.toDomain() }
+                    )
+                )
+            }
+            return details
+        }
+    }
+
     public func startWorkoutSession(
         from sessionTemplateId: UUID?,
         cycleRunId: UUID?,
