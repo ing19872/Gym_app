@@ -48,12 +48,66 @@ public struct ExercisePersonalRecords: Equatable, Sendable {
     public let best5RMDisplay: Double?
 }
 
+public struct VelocityAtLoadPoint: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let sessionDate: Date
+    public let runNumber: Int?
+    public let runLabel: String
+    public let loadDisplay: Double
+    public let meanVelocityMps: Double
+    public let peakVelocityMps: Double?
+
+    public init(
+        id: UUID,
+        sessionDate: Date,
+        runNumber: Int?,
+        runLabel: String,
+        loadDisplay: Double,
+        meanVelocityMps: Double,
+        peakVelocityMps: Double?
+    ) {
+        self.id = id
+        self.sessionDate = sessionDate
+        self.runNumber = runNumber
+        self.runLabel = runLabel
+        self.loadDisplay = loadDisplay
+        self.meanVelocityMps = meanVelocityMps
+        self.peakVelocityMps = peakVelocityMps
+    }
+}
+
+public struct UnilateralAsymmetryPoint: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let sessionDate: Date
+    public let runLabel: String
+    public let leftVelocityMps: Double
+    public let rightVelocityMps: Double
+    public let asymmetryPct: Double
+
+    public init(
+        id: UUID,
+        sessionDate: Date,
+        runLabel: String,
+        leftVelocityMps: Double,
+        rightVelocityMps: Double,
+        asymmetryPct: Double
+    ) {
+        self.id = id
+        self.sessionDate = sessionDate
+        self.runLabel = runLabel
+        self.leftVelocityMps = leftVelocityMps
+        self.rightVelocityMps = rightVelocityMps
+        self.asymmetryPct = asymmetryPct
+    }
+}
+
 @MainActor
 @Observable
 public final class ProgressViewModel {
     private let workoutRepository: any WorkoutRepository
     private let programRepository: any ProgramRepository
     private let exerciseRepository: any ExerciseRepository
+    private let vbtRecordingRepository: (any VBTRecordingRepository)?
 
     public var displayUnit: WeightUnit
     public private(set) var activeRunSummaries: [CycleSummaryDTO] = []
@@ -65,11 +119,13 @@ public final class ProgressViewModel {
         workoutRepository: any WorkoutRepository,
         programRepository: any ProgramRepository,
         exerciseRepository: any ExerciseRepository,
+        vbtRecordingRepository: (any VBTRecordingRepository)? = nil,
         displayUnit: WeightUnit = .lb
     ) {
         self.workoutRepository = workoutRepository
         self.programRepository = programRepository
         self.exerciseRepository = exerciseRepository
+        self.vbtRecordingRepository = vbtRecordingRepository
         self.displayUnit = displayUnit
     }
 
@@ -178,5 +234,90 @@ public final class ProgressViewModel {
             best3RMDisplay: points.compactMap(\.best3RMDisplay).max(),
             best5RMDisplay: points.compactMap(\.best5RMDisplay).max()
         )
+    }
+
+    /// Loads mean/peak velocity points for `exerciseId`, optionally filtered to a `targetLoadDisplay ± tolerancePct` band.
+    public func loadVelocityAtLoad(
+        exerciseId: UUID,
+        targetLoadDisplay: Double? = nil,
+        tolerancePct: Double = 5.0
+    ) async throws -> [VelocityAtLoadPoint] {
+        guard let vbtRepo = vbtRecordingRepository else { return [] }
+        let history = try await workoutRepository.fetchExerciseHistory(exerciseId: exerciseId)
+
+        var points: [VelocityAtLoadPoint] = []
+        for entry in history {
+            let runLabel = entry.runNumber.map { "Cycle \($0)" } ?? "Freestyle"
+            for set in entry.sets where set.isCompleted {
+                guard let rawWeight = set.weightValue, rawWeight.isFinite, rawWeight > 0 else { continue }
+                let kg = WeightMath.toKilograms(rawWeight, unit: set.weightUnit)
+                let loadDisplay = WeightMath.fromKilograms(kg, to: displayUnit)
+
+                if let target = targetLoadDisplay, target > 0 {
+                    let diffPct = abs(loadDisplay - target) / target * 100.0
+                    if diffPct > tolerancePct { continue }
+                }
+
+                let recordings = try await vbtRepo.fetchRecordings(for: set.id)
+                for bundle in recordings {
+                    guard let meanVel = bundle.recording.meanVelocityMps, meanVel.isFinite, meanVel > 0 else { continue }
+                    points.append(
+                        VelocityAtLoadPoint(
+                            id: bundle.recording.id,
+                            sessionDate: entry.session.performedAt,
+                            runNumber: entry.runNumber,
+                            runLabel: runLabel,
+                            loadDisplay: loadDisplay,
+                            meanVelocityMps: meanVel,
+                            peakVelocityMps: bundle.recording.peakVelocityMps
+                        )
+                    )
+                }
+            }
+        }
+        return points.sorted { $0.sessionDate < $1.sessionDate }
+    }
+
+    /// Pairs Left and Right recordings within the same session for unilateral exercises and computes % asymmetry.
+    public func loadUnilateralAsymmetry(exerciseId: UUID) async throws -> [UnilateralAsymmetryPoint] {
+        guard let vbtRepo = vbtRecordingRepository else { return [] }
+        let history = try await workoutRepository.fetchExerciseHistory(exerciseId: exerciseId)
+
+        var points: [UnilateralAsymmetryPoint] = []
+        for entry in history {
+            var leftVelocities: [Double] = []
+            var rightVelocities: [Double] = []
+
+            for set in entry.sets where set.isCompleted {
+                let recordings = try await vbtRepo.fetchRecordings(for: set.id)
+                for bundle in recordings {
+                    guard let vel = bundle.recording.meanVelocityMps, vel.isFinite, vel > 0 else { continue }
+                    switch bundle.recording.limbSide {
+                    case .left: leftVelocities.append(vel)
+                    case .right: rightVelocities.append(vel)
+                    case .bilateral: break
+                    }
+                }
+            }
+
+            guard !leftVelocities.isEmpty, !rightVelocities.isEmpty else { continue }
+            let leftMean = leftVelocities.reduce(0, +) / Double(leftVelocities.count)
+            let rightMean = rightVelocities.reduce(0, +) / Double(rightVelocities.count)
+            let maxSide = max(leftMean, rightMean)
+            let asymmetryPct = maxSide > 0 ? abs(leftMean - rightMean) / maxSide * 100.0 : 0.0
+            let runLabel = entry.runNumber.map { "Cycle \($0)" } ?? "Freestyle"
+
+            points.append(
+                UnilateralAsymmetryPoint(
+                    id: entry.session.id,
+                    sessionDate: entry.session.performedAt,
+                    runLabel: runLabel,
+                    leftVelocityMps: leftMean,
+                    rightVelocityMps: rightMean,
+                    asymmetryPct: asymmetryPct
+                )
+            )
+        }
+        return points.sorted { $0.sessionDate < $1.sessionDate }
     }
 }

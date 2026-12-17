@@ -7,6 +7,9 @@ public struct ExerciseProgressView: View {
     let viewModel: ProgressViewModel
 
     @State private var points: [ExerciseProgressPoint] = []
+    @State private var allVelocityPoints: [VelocityAtLoadPoint] = []
+    @State private var asymmetryPoints: [UnilateralAsymmetryPoint] = []
+    @State private var selectedLoadBand: Double?
     @State private var selectedRunFilter: String = "All"
     @State private var isLoading = true
     @State private var errorMessage: String?
@@ -58,7 +61,10 @@ public struct ExerciseProgressView: View {
                     personalRecordsSection
                     estimated1RMChartCard
                     volumeChartCard
-                    vbtPlaceholderCard
+                    velocityAtLoadChartCard
+                    if exercise.isUnilateral && !asymmetryPoints.isEmpty {
+                        unilateralAsymmetryChartCard
+                    }
                 }
             }
             .padding(.vertical)
@@ -136,13 +142,96 @@ public struct ExerciseProgressView: View {
         .padding(.horizontal)
     }
 
-    private var vbtPlaceholderCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("Velocity-at-Load & Asymmetry", systemImage: "speedometer")
+    private var availableLoadBands: [Double] {
+        let rounded = Set(allVelocityPoints.map { ($0.loadDisplay / 5.0).rounded() * 5.0 })
+        return rounded.sorted()
+    }
+
+    private var bandFilteredVelocityPoints: [VelocityAtLoadPoint] {
+        guard let target = selectedLoadBand, target > 0 else { return allVelocityPoints }
+        return allVelocityPoints.filter { abs($0.loadDisplay - target) / target * 100.0 <= 5.0 }
+    }
+
+    private var velocityDeltaBanner: String? {
+        let pts = bandFilteredVelocityPoints
+        guard let first = pts.first, let last = pts.last, pts.count >= 2 else { return nil }
+        let delta = last.meanVelocityMps - first.meanVelocityMps
+        let sign = delta >= 0 ? "+" : ""
+        return String(format: "%@%.2f m/s from %@ to %@", sign, delta, first.runLabel, last.runLabel)
+    }
+
+    private var velocityAtLoadChartCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Velocity-at-Load", systemImage: "speedometer")
+                    .font(.headline)
+                Spacer()
+                if !availableLoadBands.isEmpty {
+                    Picker("Load Band", selection: $selectedLoadBand) {
+                        Text("All Loads").tag(Double?.none)
+                        ForEach(availableLoadBands, id: \.self) { band in
+                            Text(String(format: "%.0f %@ (±5%%)", band, viewModel.displayUnit.rawValue))
+                                .tag(Double?.some(band))
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
+
+            if bandFilteredVelocityPoints.isEmpty {
+                Text("Record VBT sets for \(exercise.name) to track velocity-at-load across cycles.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                if let banner = velocityDeltaBanner {
+                    Text(banner)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.green)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.green.opacity(0.14), in: Capsule())
+                }
+
+                Chart(bandFilteredVelocityPoints) { point in
+                    LineMark(
+                        x: .value("Date", point.sessionDate),
+                        y: .value("Mean Velocity", point.meanVelocityMps)
+                    )
+                    .foregroundStyle(by: .value("Run", point.runLabel))
+                    .interpolationMethod(.catmullRom)
+
+                    PointMark(
+                        x: .value("Date", point.sessionDate),
+                        y: .value("Mean Velocity", point.meanVelocityMps)
+                    )
+                    .foregroundStyle(by: .value("Run", point.runLabel))
+                }
+                .chartYAxisLabel("m/s")
+                .frame(height: 200)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal)
+    }
+
+    private var unilateralAsymmetryChartCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Left vs. Right Velocity Asymmetry", systemImage: "arrow.left.arrow.right")
                 .font(.headline)
-            Text("Velocity trends across cycles\(exercise.isUnilateral ? " and Left vs. Right asymmetry" : "") will render here once Plan 2's Camera VBT engine is connected.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+
+            Chart(asymmetryPoints) { point in
+                BarMark(
+                    x: .value("Date", point.sessionDate, unit: .day),
+                    y: .value("Asymmetry %", point.asymmetryPct)
+                )
+                .foregroundStyle(point.asymmetryPct > 10.0 ? Color.orange : Color.accentColor)
+                .cornerRadius(4)
+            }
+            .chartYAxisLabel("%")
+            .frame(height: 160)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
@@ -155,7 +244,12 @@ public struct ExerciseProgressView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            points = try await viewModel.loadExerciseProgress(exerciseId: exercise.id)
+            async let loadedPoints = viewModel.loadExerciseProgress(exerciseId: exercise.id)
+            async let loadedVBT = viewModel.loadVelocityAtLoad(exerciseId: exercise.id)
+            async let loadedAsym = viewModel.loadUnilateralAsymmetry(exerciseId: exercise.id)
+            points = try await loadedPoints
+            allVelocityPoints = try await loadedVBT
+            asymmetryPoints = try await loadedAsym
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription

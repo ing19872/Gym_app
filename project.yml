@@ -10,6 +10,10 @@ packages:
     path: Packages/TrainingCore
   Persistence:
     path: Packages/Persistence
+  VBTMath:
+    path: Packages/VBTMath
+  VBTCamera:
+    path: Packages/VBTCamera
 
 settings:
   base:
@@ -27,6 +31,8 @@ targets:
     dependencies:
       - package: TrainingCore
       - package: Persistence
+      - package: VBTMath
+      - package: VBTCamera
     settings:
       base:
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -34,6 +40,8 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
+        INFOPLIST_KEY_NSCameraUsageDescription: "GymApp uses the rear camera to track barbell, dumbbell, and jump speed in real time."
+        INFOPLIST_KEY_NSMotionUsageDescription: "GymApp uses motion sensors to check that your tripod is level and warn if it moves during a set."
         PRODUCT_BUNDLE_IDENTIFIER: com.ingnongbualang.gymapp
         PRODUCT_NAME: GymApp
         GENERATE_INFOPLIST_FILE: YES
@@ -49,6 +57,8 @@ targets:
       - target: GymApp
       - package: TrainingCore
       - package: Persistence
+      - package: VBTMath
+      - package: VBTCamera
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
