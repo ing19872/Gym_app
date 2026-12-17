@@ -14,23 +14,34 @@ public enum TrajectorySmoother: Sendable {
 
     /// Applies a zero-phase quadratic (polynomial order 2) Savitzky-Golay smoothing filter
     /// via `Accelerate` (`vDSP_convD`) to suppress high-fps pixel jitter while preserving peak curvature.
+    ///
+    /// Non-finite samples (`NaN` / `Infinity`) are filtered out prior to convolution so a single bad
+    /// detection cannot corrupt neighbouring frames.
+    ///
+    /// - Note: Even mirror-reflection padding assumes near-zero velocity at the start and end of the
+    ///   trajectory (ideal for completed sets starting and ending at rest). Live streaming callers
+    ///   evaluating a growing buffer should allow a `windowSize / 2`-frame lookback when reading
+    ///   instantaneous velocity near the leading edge.
     public static func smooth(_ samples: [MetricTrackSample], windowSize: Int = 9) -> [MetricTrackSample] {
-        guard samples.count >= 5 else { return samples }
+        let finiteSamples = samples.filter {
+            $0.timestampSec.isFinite && $0.xMeters.isFinite && $0.yMeters.isFinite
+        }
+        guard finiteSamples.count >= 5 else { return finiteSamples }
 
-        // Clamp window to an odd integer in [5, samples.count] (or largest odd <= samples.count).
-        var clamped = min(max(windowSize, 5), samples.count)
+        // Clamp window to an odd integer in [5, finiteSamples.count] (or largest odd <= finiteSamples.count).
+        var clamped = min(max(windowSize, 5), finiteSamples.count)
         if clamped.isMultiple(of: 2) {
             clamped -= 1
         }
-        guard clamped >= 5 else { return samples }
+        guard clamped >= 5 else { return finiteSamples }
 
         let kernel = savitzkyGolayQuadraticKernel(windowSize: clamped)
-        let smoothedX = convolveReflectEdges(samples.map(\.xMeters), kernel: kernel)
-        let smoothedY = convolveReflectEdges(samples.map(\.yMeters), kernel: kernel)
+        let smoothedX = convolveReflectEdges(finiteSamples.map(\.xMeters), kernel: kernel)
+        let smoothedY = convolveReflectEdges(finiteSamples.map(\.yMeters), kernel: kernel)
 
-        return samples.indices.map { i in
+        return finiteSamples.indices.map { i in
             MetricTrackSample(
-                timestampSec: samples[i].timestampSec,
+                timestampSec: finiteSamples[i].timestampSec,
                 xMeters: smoothedX[i],
                 yMeters: smoothedY[i]
             )
