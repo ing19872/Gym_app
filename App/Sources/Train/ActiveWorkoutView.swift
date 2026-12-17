@@ -205,7 +205,8 @@ public struct ActiveWorkoutView: View {
                 prescription: group.setPrescriptions[$0.setNumber]
             )
         }
-        let showHeight = (sampleProfile?.showsHeight ?? false) || heightEnabledSlots.contains(group.id)
+        let supportsBoxHeight = ExerciseRecordingProfile.supportsBoxHeight(exercise: group.exercise, set: firstSet)
+        let showHeight = supportsBoxHeight && ((sampleProfile?.showsHeight ?? false) || heightEnabledSlots.contains(group.id))
         let showWeightOverride = weightOverrideSlots[group.id]
         let showRPEOverride = rpeOverrideSlots[group.id]
         let effectiveShowsWeight = showWeightOverride ?? (sampleProfile?.showsWeight ?? false)
@@ -269,14 +270,16 @@ public struct ActiveWorkoutView: View {
                     } label: {
                         Label(effectiveShowsRPE ? "Hide RPE Input" : "Log RPE", systemImage: "gauge.medium")
                     }
-                    Button {
-                        if heightEnabledSlots.contains(group.id) {
-                            heightEnabledSlots.remove(group.id)
-                        } else {
-                            heightEnabledSlots.insert(group.id)
+                    if supportsBoxHeight {
+                        Button {
+                            if heightEnabledSlots.contains(group.id) {
+                                heightEnabledSlots.remove(group.id)
+                            } else {
+                                heightEnabledSlots.insert(group.id)
+                            }
+                        } label: {
+                            Label(showHeight ? "Hide Box Height" : "Log Box Height", systemImage: "ruler")
                         }
-                    } label: {
-                        Label(showHeight ? "Hide Box Height" : "Log Box Height", systemImage: "ruler")
                     }
                     if let activeSet = group.sets.first(where: { !$0.isCompleted }) ?? group.sets.first {
                         Button {
@@ -292,15 +295,47 @@ public struct ActiveWorkoutView: View {
                 }
             }
 
-            if let rest = group.prescription?.restSeconds {
-                Button {
-                    startTimer(seconds: rest)
-                } label: {
-                    Label("Rest Timer: \(rest)s", systemImage: "timer")
-                        .font(.caption.weight(.medium))
+            if group.prescription?.restSeconds != nil || (group.sets.count > 1 && effectiveShowsWeight && skippedReason == nil) {
+                HStack(spacing: 8) {
+                    if let rest = group.prescription?.restSeconds {
+                        Button {
+                            startTimer(seconds: rest)
+                        } label: {
+                            Label("Rest Timer: \(rest)s", systemImage: "timer")
+                                .font(.caption.weight(.medium))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    }
+
+                    if group.sets.count > 1 && effectiveShowsWeight && skippedReason == nil {
+                        let firstWeight = firstSet?.weightValue
+                        let hasValidFirstWeight = (firstWeight ?? 0) > 0
+                        Button {
+                            Task {
+                                do {
+                                    try await vm.fillRemainingSetsWithFirstSetWeight(
+                                        blockLabel: group.blockLabel,
+                                        exerciseId: group.exercise.id
+                                    )
+                                } catch {
+                                    vm.errorMessage = "Could not fill weight: \(error.localizedDescription)"
+                                }
+                            }
+                        } label: {
+                            if let w = firstWeight, w > 0, let unit = firstSet?.weightUnit.rawValue {
+                                Label("Fill \(w.formatted(.number.precision(.fractionLength(0...2)))) \(unit) to All", systemImage: "arrow.down.to.line")
+                                    .font(.caption.weight(.medium))
+                            } else {
+                                Label("Fill Set 1 Weight", systemImage: "arrow.down.to.line")
+                                    .font(.caption.weight(.medium))
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .disabled(!hasValidFirstWeight)
+                    }
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
             }
 
             if let skippedReason {
@@ -324,7 +359,7 @@ public struct ActiveWorkoutView: View {
                         showsDurationTimer: baseProfile.showsDurationTimer,
                         showsDurationInput: baseProfile.showsDurationInput,
                         showsRPE: showRPEOverride ?? baseProfile.showsRPE,
-                        showsHeight: baseProfile.showsHeight || heightEnabledSlots.contains(group.id)
+                        showsHeight: supportsBoxHeight && (baseProfile.showsHeight || heightEnabledSlots.contains(group.id))
                     )
                     setLoggerRow(
                         set: set,
