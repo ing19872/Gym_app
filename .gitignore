@@ -1,0 +1,34 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Swift / Xcode / SPM
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.moved-aside
+*.pbxuser
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+*.xcuserstate
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Python / ML
+ML/**/.venv/
+ML/**/__pycache__/
+ML/**/.pytest_cache/
+ML/**/runs/
+ML/**/datasets/
+ML/**/*.pt
+ML/**/*.onnx
+
+# Local scratch / agent artifacts
+.superpowers/
