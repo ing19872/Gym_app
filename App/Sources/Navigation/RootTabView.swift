@@ -10,13 +10,8 @@ public struct RootTabView: View {
     public var body: some View {
         TabView {
             NavigationStack {
-                ContentUnavailableView(
-                    "Ready to Train",
-                    systemImage: "figure.strengthtraining.traditional",
-                    description: Text("Your active cycle run and workout logger will live here (Task 10).")
-                )
-                .navigationTitle("Train")
-                .toolbar { settingsToolbarItem }
+                TrainHomeView()
+                    .toolbar { settingsToolbarItem }
             }
             .tabItem {
                 Label("Train", systemImage: "flame.fill")
