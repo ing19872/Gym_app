@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import Persistence
 import TrainingCore
+import VBTCamera
 
 @MainActor
 @Observable
@@ -11,6 +12,7 @@ public final class AppContainer {
     public let programRepository: any ProgramRepository
     public let workoutRepository: any WorkoutRepository
     public let vbtRecordingRepository: any VBTRecordingRepository
+    public let clipStorageManager: ClipStorageManager
     public let vbtLauncher: any VBTLauncher
 
     public private(set) var currentUser: UserProfile?
@@ -19,14 +21,22 @@ public final class AppContainer {
 
     public init(
         database: AppDatabase,
-        vbtLauncher: any VBTLauncher = PlaceholderVBTLauncher()
+        clipStorageManager: ClipStorageManager = ClipStorageManager.defaultDocumentsManager(),
+        vbtLauncher: (any VBTLauncher)? = nil
     ) {
-        self.userRepository = SQLiteUserRepository(database: database)
+        let userRepo = SQLiteUserRepository(database: database)
+        let vbtRepo = SQLiteVBTRecordingRepository(database: database)
+        self.userRepository = userRepo
         self.exerciseRepository = SQLiteExerciseRepository(database: database)
         self.programRepository = SQLiteProgramRepository(database: database)
         self.workoutRepository = SQLiteWorkoutRepository(database: database)
-        self.vbtRecordingRepository = SQLiteVBTRecordingRepository(database: database)
-        self.vbtLauncher = vbtLauncher
+        self.vbtRecordingRepository = vbtRepo
+        self.clipStorageManager = clipStorageManager
+        self.vbtLauncher = vbtLauncher ?? LiveVBTLauncher(
+            vbtRecordingRepository: vbtRepo,
+            userRepository: userRepo,
+            clipStorageManager: clipStorageManager
+        )
     }
 
     /// Opens the on-disk WAL SQLite database in Application Support/GymApp/gym.sqlite.
@@ -41,16 +51,25 @@ public final class AppContainer {
             .appendingPathComponent("GymApp", isDirectory: true)
             .appendingPathComponent("gym.sqlite")
         let database = try AppDatabase.openOnDisk(at: dbURL)
-        return AppContainer(database: database)
+        return AppContainer(
+            database: database,
+            clipStorageManager: ClipStorageManager.defaultDocumentsManager()
+        )
     }
 
     /// Creates an isolated in-memory container for SwiftUI Previews and unit tests.
     public static func makeInMemory() throws -> AppContainer {
         let database = try AppDatabase.makeEmptyInMemory()
-        return AppContainer(database: database)
+        let tempClipsDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GymAppTests-Clips-\(UUID().uuidString)", isDirectory: true)
+        return AppContainer(
+            database: database,
+            clipStorageManager: ClipStorageManager(rootDirectory: tempClipsDir)
+        )
     }
 
-    /// Ensures the default athlete profile exists and seeds the 141 bundled S&C exercises idempotently.
+    /// Ensures the default athlete profile exists, seeds the 141 bundled S&C exercises idempotently,
+    /// and schedules background pruning of expired/over-cap unstarred video clips.
     public func bootstrap() async {
         guard !isBootstrapped else { return }
         do {
@@ -59,6 +78,16 @@ public final class AppContainer {
             self.currentUser = user
             self.isBootstrapped = true
             self.bootstrapError = nil
+
+            let storage = clipStorageManager
+            let store = VBTRepositoryClipStoreAdapter(repository: vbtRecordingRepository)
+            Task.detached(priority: .utility) {
+                _ = try? await storage.pruneIfNeeded(
+                    capMB: user.videoStorageCapMB,
+                    maxAgeDays: user.videoRetentionDays,
+                    store: store
+                )
+            }
         } catch {
             self.bootstrapError = error.localizedDescription
         }
