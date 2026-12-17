@@ -183,7 +183,7 @@ git commit -m "chore: initialise git workspace, specs, plans, and TrainingCore p
 
 **Interfaces:**
 - Produces:
-  - `UserProfile`, `UserRole` (`athlete`, `coach`, `admin`), `WeightUnit` (`lb`, `kg`)
+  - `UserProfile`, `UserRole` (`athlete`, `coach`, `admin`), `WeightUnit` (`lb`, `kg`), `LengthUnit` (`inches` = `"in"`, `centimetres` = `"cm"`)
   - `Exercise`, `ExerciseCategory`, `EquipmentType`, `MovementPattern`, `MetricType`, `VBTMode`, `VBTProfile` (`standardStrength`, `olympicPull`, `jump`, `none`)
   - `Program`, `CycleTemplate`, `SessionTemplate`, `BlockTemplate`, `BlockType`, `ExercisePrescription`, `SetPrescription`, `SetRole` (`warmup`, `build`, `topSetRM`, `backoff`, `hard`, `barOnly`, `bwOnly`, `working`), `RepsScope` (`total`, `each`), `LoadPrescriptionType` (`manual`, `percentTopSet`, `percent1RM`)
   - `CycleRun`, `CycleRunStatus`, `WorkoutSession`, `LoggedSet`
@@ -683,7 +683,7 @@ git commit -m "feat(app): add full visual multi-week cycle builder and JSON impo
 
 **Interfaces:**
 - Consumes: `WorkoutRepository`, `ProgramRepository`, `UserRepository`, `BackoffCalculator`, `VBTLauncher`.
-- Produces: `TrainHomeView` (active `CycleRun` progress, next Week/Day launch, freestyle/standalone session launch) and `ActiveWorkoutView` (lettered block cards, inline `Prev (C1)` ghost rows, ≤ 2-tap set check-off, live `top_set_rm` → `percent_top_set` back-off auto-fill, built-in hold/rest timer, `[🎥 Track Speed]` launcher shown prominently when `exercise.defaultVbtMode != .none` and in overflow menu otherwise).
+- Produces: `TrainHomeView` (active `CycleRun` progress, next Week/Day launch, freestyle/standalone session launch) and `ActiveWorkoutView` (lettered block cards, inline `Prev (C1)` ghost rows, ≤ 2-tap set check-off, live `top_set_rm` → `percent_top_set` back-off auto-fill, built-in hold/rest timer, optional box-jump height input (`heightValue` / `heightUnit`), quick **"Skip exercise with reason"** action e.g. `"Knee pain"` that marks the exercise's uncompleted sets skipped with the reason in `notes`, `[🎥 Track Speed]` launcher shown prominently when `exercise.defaultVbtMode != .none` and in overflow menu otherwise).
 
 - [ ] **Step 1: Write failing ViewModel tests in `App/Tests/ActiveWorkoutViewModelTests.swift`**
 
