@@ -23,13 +23,8 @@ public struct RootTabView: View {
             }
 
             NavigationStack {
-                ContentUnavailableView(
-                    "Programmes & Cycles",
-                    systemImage: "calendar.badge.clock",
-                    description: Text("Multi-week cycle builder and JSON import/export will live here (Task 9).")
-                )
-                .navigationTitle("Programmes")
-                .toolbar { settingsToolbarItem }
+                ProgramsListView()
+                    .toolbar { settingsToolbarItem }
             }
             .tabItem {
                 Label("Programmes", systemImage: "list.bullet.rectangle.portrait")
