@@ -50,10 +50,15 @@ public final class CoreMLEquipmentTracker: TargetTracker, @unchecked Sendable {
         self.minConfidence = minConfidence
         self.maxJumpPx = maxJumpPx
 
-        if let modelURL = bundle.url(forResource: "EquipmentDetector", withExtension: "mlmodelc")
-            ?? bundle.url(forResource: "EquipmentDetector", withExtension: "mlpackage"),
-           let mlModel = try? MLModel(contentsOf: modelURL),
+        if let compiledURL = bundle.url(forResource: "EquipmentDetector", withExtension: "mlmodelc"),
+           let mlModel = try? MLModel(contentsOf: compiledURL),
            let vnModel = try? VNCoreMLModel(for: mlModel) {
+            self.visionModel = vnModel
+            self.isModelAvailable = true
+        } else if let packageURL = bundle.url(forResource: "EquipmentDetector", withExtension: "mlpackage"),
+                  let compiledURL = try? MLModel.compileModel(at: packageURL),
+                  let mlModel = try? MLModel(contentsOf: compiledURL),
+                  let vnModel = try? VNCoreMLModel(for: mlModel) {
             self.visionModel = vnModel
             self.isModelAvailable = true
         } else {

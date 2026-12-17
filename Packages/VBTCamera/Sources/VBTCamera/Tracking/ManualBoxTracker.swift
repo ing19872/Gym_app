@@ -9,6 +9,7 @@ import Vision
 public final class ManualBoxTracker: TargetTracker, @unchecked Sendable {
     private let initialNormalizedBox: CGRect
     private let lock = NSLock()
+    private var generation: UInt64 = 0
     private var sequenceHandler = VNSequenceRequestHandler()
     private var currentObservation: VNDetectedObjectObservation
 
@@ -24,6 +25,7 @@ public final class ManualBoxTracker: TargetTracker, @unchecked Sendable {
         guard width > 0, height > 0 else { return nil }
 
         lock.lock()
+        let activeGeneration = generation
         let observation = currentObservation
         let handler = sequenceHandler
         lock.unlock()
@@ -43,7 +45,9 @@ public final class ManualBoxTracker: TargetTracker, @unchecked Sendable {
         }
 
         lock.lock()
-        currentObservation = updated
+        if generation == activeGeneration {
+            currentObservation = updated
+        }
         lock.unlock()
 
         let box = updated.boundingBox
@@ -59,6 +63,7 @@ public final class ManualBoxTracker: TargetTracker, @unchecked Sendable {
 
     public func reset() {
         lock.lock()
+        generation &+= 1
         sequenceHandler = VNSequenceRequestHandler()
         currentObservation = VNDetectedObjectObservation(boundingBox: initialNormalizedBox)
         lock.unlock()

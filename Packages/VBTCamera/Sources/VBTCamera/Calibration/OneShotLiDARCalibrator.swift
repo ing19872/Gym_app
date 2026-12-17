@@ -84,7 +84,11 @@ public enum OneShotLiDARCalibrator: Sendable {
 
         return try await withThrowingTaskGroup(of: CalibrationResult.self) { group in
             group.addTask {
-                try await delegate.waitForResult()
+                try await withTaskCancellationHandler {
+                    try await delegate.waitForResult()
+                } onCancel: {
+                    delegate.cancel()
+                }
             }
             group.addTask {
                 try await Task.sleep(for: .seconds(max(0.2, timeoutSec)))
@@ -104,6 +108,7 @@ private final class LiDARCaptureDelegate: NSObject, ARSessionDelegate, @unchecke
     private let targetNormalizedPoint: CGPoint
     private let lock = NSLock()
     private var continuation: CheckedContinuation<CalibrationResult, Error>?
+    private var bufferedOutcome: Result<CalibrationResult, Error>?
     private var settled = false
 
     init(targetNormalizedPoint: CGPoint) {
@@ -112,10 +117,14 @@ private final class LiDARCaptureDelegate: NSObject, ARSessionDelegate, @unchecke
 
     func waitForResult() async throws -> CalibrationResult {
         try await withCheckedThrowingContinuation { cont in
-            lock.lock()
-            self.continuation = cont
-            lock.unlock()
+            if let early = attachOrTakeBuffered(cont) {
+                cont.resume(with: early)
+            }
         }
+    }
+
+    func cancel() {
+        finish(with: .failure(CancellationError()))
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
@@ -139,16 +148,31 @@ private final class LiDARCaptureDelegate: NSObject, ARSessionDelegate, @unchecke
         finish(with: .failure(error))
     }
 
+    private func attachOrTakeBuffered(_ cont: CheckedContinuation<CalibrationResult, Error>) -> Result<CalibrationResult, Error>? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let outcome = bufferedOutcome {
+            bufferedOutcome = nil
+            return outcome
+        }
+        continuation = cont
+        return nil
+    }
+
     private func finish(with outcome: Result<CalibrationResult, Error>) {
         lock.lock()
-        guard !settled, let cont = continuation else {
+        guard !settled else {
             lock.unlock()
             return
         }
         settled = true
+        let cont = continuation
         continuation = nil
+        if cont == nil {
+            bufferedOutcome = outcome
+        }
         lock.unlock()
-        cont.resume(with: outcome)
+        cont?.resume(with: outcome)
     }
 
     private static func samplePatch(
@@ -156,6 +180,9 @@ private final class LiDARCaptureDelegate: NSObject, ARSessionDelegate, @unchecke
         normalizedPoint: CGPoint,
         radius: Int
     ) -> [Double] {
+        guard CVPixelBufferGetPixelFormatType(depthMap) == kCVPixelFormatType_DepthFloat32 else {
+            return []
+        }
         CVPixelBufferLockBaseAddress(depthMap, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(depthMap, .readOnly) }
 

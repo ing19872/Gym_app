@@ -34,12 +34,15 @@ public final class LiveSessionProcessor: @unchecked Sendable {
     private let frameHeightPx: Double
     private let profile: SegmentationProfile
     private let smoothingWindow: Int
+    private let hudRecomputeIntervalSec: Double = 0.10
     private let inferenceQueue = DispatchQueue(label: "com.gymapp.vbt.live-inference", qos: .userInitiated)
 
     private let lock = NSLock()
+    private var generation: UInt64 = 0
     private var isBusy = false
     private var idleContinuations: [CheckedContinuation<Void, Never>] = []
     private var samples: [RawTrackSample] = []
+    private var lastHUDRecomputeTimestampSec: Double = -.infinity
     private var _processedFrameCount = 0
     private var _skippedLiveFrameCount = 0
     private var _latestMetrics = LiveHUDMetrics(
@@ -48,8 +51,20 @@ public final class LiveSessionProcessor: @unchecked Sendable {
         skippedLiveFrameCount: 0,
         needsPostStopRefinement: false
     )
+    private var _onHUDUpdate: (@Sendable (LiveHUDMetrics) -> Void)?
 
-    public var onHUDUpdate: (@Sendable (LiveHUDMetrics) -> Void)?
+    public var onHUDUpdate: (@Sendable (LiveHUDMetrics) -> Void)? {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return _onHUDUpdate
+        }
+        set {
+            lock.lock()
+            _onHUDUpdate = newValue
+            lock.unlock()
+        }
+    }
 
     public init(
         tracker: any TargetTracker,
@@ -107,11 +122,13 @@ public final class LiveSessionProcessor: @unchecked Sendable {
                 needsPostStopRefinement: true
             )
             let updated = _latestMetrics
+            let callback = _onHUDUpdate
             lock.unlock()
-            onHUDUpdate?(updated)
+            callback?(updated)
             return
         }
         isBusy = true
+        let activeGeneration = generation
         lock.unlock()
 
         let wrapped = SendablePixelBuffer(pixelBuffer)
@@ -120,18 +137,48 @@ public final class LiveSessionProcessor: @unchecked Sendable {
             let detection = self.tracker.process(pixelBuffer: wrapped.pixelBuffer, timestampSec: timestampSec)
 
             self.lock.lock()
+            guard self.generation == activeGeneration else {
+                // `reset()` happened while this frame was in flight; release busy flag without committing stale data.
+                self.isBusy = false
+                let waiters = self.idleContinuations
+                self.idleContinuations.removeAll()
+                self.lock.unlock()
+                for waiter in waiters {
+                    waiter.resume()
+                }
+                return
+            }
+
             self._processedFrameCount += 1
             if let detection {
                 self.samples.append(detection)
             }
             let currentSamples = self.samples
             let skipped = self._skippedLiveFrameCount
+            let shouldRecompute = timestampSec - self.lastHUDRecomputeTimestampSec >= self.hudRecomputeIntervalSec
+            if shouldRecompute {
+                self.lastHUDRecomputeTimestampSec = timestampSec
+            }
+            let previousMetrics = self._latestMetrics
             self.lock.unlock()
 
-            let metrics = self.computeLiveMetrics(from: currentSamples, skippedCount: skipped)
+            let metrics: LiveHUDMetrics
+            if shouldRecompute {
+                metrics = self.computeLiveMetrics(from: currentSamples, skippedCount: skipped)
+            } else {
+                metrics = LiveHUDMetrics(
+                    latestVelocityMps: previousMetrics.latestVelocityMps,
+                    repCount: previousMetrics.repCount,
+                    skippedLiveFrameCount: skipped,
+                    needsPostStopRefinement: skipped > 0
+                )
+            }
 
             self.lock.lock()
-            self._latestMetrics = metrics
+            if self.generation == activeGeneration {
+                self._latestMetrics = metrics
+            }
+            let callback = self._onHUDUpdate
             self.isBusy = false
             let waiters = self.idleContinuations
             self.idleContinuations.removeAll()
@@ -140,28 +187,34 @@ public final class LiveSessionProcessor: @unchecked Sendable {
             for waiter in waiters {
                 waiter.resume()
             }
-            self.onHUDUpdate?(metrics)
+            callback?(metrics)
         }
     }
 
     /// Suspends until any currently in-flight inference finishes.
     public func waitUntilIdle() async {
         await withCheckedContinuation { continuation in
-            lock.lock()
-            if !isBusy {
-                lock.unlock()
-                continuation.resume()
-            } else {
-                idleContinuations.append(continuation)
-                lock.unlock()
-            }
+            enqueueIdleWaiter(continuation)
+        }
+    }
+
+    private func enqueueIdleWaiter(_ continuation: CheckedContinuation<Void, Never>) {
+        lock.lock()
+        if !isBusy {
+            lock.unlock()
+            continuation.resume()
+        } else {
+            idleContinuations.append(continuation)
+            lock.unlock()
         }
     }
 
     public func reset() {
         tracker.reset()
         lock.lock()
+        generation &+= 1
         samples.removeAll()
+        lastHUDRecomputeTimestampSec = -.infinity
         _processedFrameCount = 0
         _skippedLiveFrameCount = 0
         _latestMetrics = LiveHUDMetrics(

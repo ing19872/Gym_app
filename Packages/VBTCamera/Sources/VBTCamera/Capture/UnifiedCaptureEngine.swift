@@ -2,6 +2,7 @@ import Foundation
 
 #if canImport(AVFoundation) && os(iOS)
 @preconcurrency import AVFoundation
+@preconcurrency import CoreMedia
 #endif
 
 /// Configuration for the unified 60/120 fps portrait capture session.
@@ -84,6 +85,16 @@ public enum CaptureFormatSelector: Sendable {
 }
 
 #if canImport(AVFoundation) && os(iOS)
+private struct SendableWriterSession: @unchecked Sendable {
+    let writer: AVAssetWriter
+    let input: AVAssetWriterInput
+    let url: URL
+}
+
+private struct SendableSampleBuffer: @unchecked Sendable {
+    let buffer: CMSampleBuffer
+}
+
 /// Unified portrait 1080p @ 60/120 fps `AVCaptureSession` + serial `AVAssetWriter` engine.
 ///
 /// Video encoding runs exclusively on `writerQueue` so live Vision/CoreML inference on
@@ -97,14 +108,28 @@ public final class UnifiedCaptureEngine: NSObject, @unchecked Sendable {
     private let stateLock = NSLock()
 
     private var videoDevice: AVCaptureDevice?
+    private var selectedPortraitWidth = 1080
+    private var selectedPortraitHeight = 1920
     private var assetWriter: AVAssetWriter?
     private var writerInput: AVAssetWriterInput?
     private var recordingURL: URL?
     private var hasStartedWritingSession = false
     private var isRecordingActive = false
+    private var _onVideoFrame: (@Sendable (CMSampleBuffer) -> Void)?
 
-    /// Called on `captureQueue` for every captured video frame.
-    public var onVideoFrame: (@Sendable (CMSampleBuffer) -> Void)?
+    /// Thread-safe callback invoked on `captureQueue` for every captured video frame.
+    public var onVideoFrame: (@Sendable (CMSampleBuffer) -> Void)? {
+        get {
+            stateLock.lock()
+            defer { stateLock.unlock() }
+            return _onVideoFrame
+        }
+        set {
+            stateLock.lock()
+            _onVideoFrame = newValue
+            stateLock.unlock()
+        }
+    }
 
     public init(configuration: CaptureConfiguration = CaptureConfiguration()) {
         self.configuration = configuration
@@ -166,16 +191,30 @@ public final class UnifiedCaptureEngine: NSObject, @unchecked Sendable {
         }
     }
 
+    /// Locks focus and exposure on the active video device once framing is ready.
+    public func lockFocusAndExposureNow() throws {
+        guard let device = videoDevice else { return }
+        try device.lockForConfiguration()
+        defer { device.unlockForConfiguration() }
+        if device.isFocusModeSupported(.locked) {
+            device.focusMode = .locked
+        }
+        if device.isExposureModeSupported(.locked) {
+            device.exposureMode = .locked
+        }
+    }
+
     public func startRecording(to outputURL: URL) throws {
         if FileManager.default.fileExists(atPath: outputURL.path) {
             try FileManager.default.removeItem(at: outputURL)
         }
 
+        let (portraitWidth, portraitHeight) = currentPortraitDimensions()
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
         let videoSettings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: 1080,
-            AVVideoHeightKey: 1920,
+            AVVideoWidthKey: portraitWidth,
+            AVVideoHeightKey: portraitHeight,
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: 12_000_000,
                 AVVideoExpectedSourceFrameRateKey: configuration.targetFPS
@@ -189,43 +228,70 @@ public final class UnifiedCaptureEngine: NSObject, @unchecked Sendable {
         }
         writer.add(input)
 
+        let sessionBox = SendableWriterSession(writer: writer, input: input, url: outputURL)
+
         stateLock.lock()
         self.assetWriter = writer
         self.writerInput = input
         self.recordingURL = outputURL
-        self.hasStartedWritingSession = false
         self.isRecordingActive = true
         stateLock.unlock()
 
-        writer.startWriting()
+        writerQueue.async { [weak self] in
+            self?.hasStartedWritingSession = false
+            sessionBox.writer.startWriting()
+        }
     }
 
     public func stopRecording() async throws -> URL {
-        stateLock.lock()
-        guard isRecordingActive, let writer = assetWriter, let input = writerInput, let url = recordingURL else {
-            stateLock.unlock()
+        guard let active = takeActiveWriter() else {
             throw CaptureEngineError.notRecording
         }
-        isRecordingActive = false
-        self.assetWriter = nil
-        self.writerInput = nil
-        self.recordingURL = nil
-        self.hasStartedWritingSession = false
-        stateLock.unlock()
+        let sessionBox = SendableWriterSession(writer: active.writer, input: active.input, url: active.url)
 
         return try await withCheckedThrowingContinuation { continuation in
-            writerQueue.async {
-                input.markAsFinished()
-                writer.finishWriting {
-                    if writer.status == .completed {
-                        continuation.resume(returning: url)
+            writerQueue.async { [weak self] in
+                guard let self else {
+                    continuation.resume(throwing: CaptureEngineError.notRecording)
+                    return
+                }
+                guard self.hasStartedWritingSession else {
+                    sessionBox.writer.cancelWriting()
+                    try? FileManager.default.removeItem(at: sessionBox.url)
+                    continuation.resume(throwing: CaptureEngineError.writerFailed("No video frames were recorded"))
+                    return
+                }
+                self.hasStartedWritingSession = false
+                sessionBox.input.markAsFinished()
+                sessionBox.writer.finishWriting {
+                    if sessionBox.writer.status == .completed {
+                        continuation.resume(returning: sessionBox.url)
                     } else {
-                        let message = writer.error?.localizedDescription ?? "Unknown AVAssetWriter error"
+                        let message = sessionBox.writer.error?.localizedDescription ?? "Unknown AVAssetWriter error"
                         continuation.resume(throwing: CaptureEngineError.writerFailed(message))
                     }
                 }
             }
         }
+    }
+
+    private func takeActiveWriter() -> (writer: AVAssetWriter, input: AVAssetWriterInput, url: URL)? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard isRecordingActive, let writer = assetWriter, let input = writerInput, let url = recordingURL else {
+            return nil
+        }
+        isRecordingActive = false
+        assetWriter = nil
+        writerInput = nil
+        recordingURL = nil
+        return (writer, input, url)
+    }
+
+    private func currentPortraitDimensions() -> (Int, Int) {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return (selectedPortraitWidth, selectedPortraitHeight)
     }
 
     private func configureDeviceFormat(device: AVCaptureDevice, targetFPS: Int) throws {
@@ -246,6 +312,13 @@ public final class UnifiedCaptureEngine: NSObject, @unchecked Sendable {
         let matched = candidates.first(where: { $0.candidate == chosen }) else {
             return
         }
+
+        let portraitW = min(chosen.width, chosen.height)
+        let portraitH = max(chosen.width, chosen.height)
+        stateLock.lock()
+        selectedPortraitWidth = portraitW
+        selectedPortraitHeight = portraitH
+        stateLock.unlock()
 
         let effectiveFPS = min(Double(targetFPS), chosen.maxFPS)
         let frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(30, Int(effectiveFPS.rounded()))))
@@ -282,25 +355,22 @@ extension UnifiedCaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate {
         let active = isRecordingActive
         let writer = assetWriter
         let input = writerInput
+        let url = recordingURL
         stateLock.unlock()
 
-        guard active, let writer, let input else { return }
+        guard active, let writer, let input, let url else { return }
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        let sessionBox = SendableWriterSession(writer: writer, input: input, url: url)
+        let sampleBox = SendableSampleBuffer(buffer: sampleBuffer)
 
         writerQueue.async { [weak self] in
-            guard let self, writer.status == .writing else { return }
-            self.stateLock.lock()
-            let started = self.hasStartedWritingSession
-            if !started {
+            guard let self, sessionBox.writer.status == .writing else { return }
+            if !self.hasStartedWritingSession {
                 self.hasStartedWritingSession = true
+                sessionBox.writer.startSession(atSourceTime: pts)
             }
-            self.stateLock.unlock()
-
-            if !started {
-                writer.startSession(atSourceTime: pts)
-            }
-            if input.isReadyForMoreMediaData {
-                input.append(sampleBuffer)
+            if sessionBox.input.isReadyForMoreMediaData {
+                sessionBox.input.append(sampleBox.buffer)
             }
         }
     }
