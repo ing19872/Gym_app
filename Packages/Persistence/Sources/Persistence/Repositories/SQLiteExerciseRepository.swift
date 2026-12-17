@@ -46,6 +46,21 @@ public struct SQLiteExerciseRepository: ExerciseRepository, Sendable {
         }
     }
 
+    public func saveAll(_ exercises: [Exercise]) async throws {
+        guard !exercises.isEmpty else { return }
+        let now = Date()
+        let records = exercises.map { exercise -> ExerciseRecord in
+            var updated = exercise
+            updated.updatedAt = now
+            return ExerciseRecord(from: updated)
+        }
+        try await database.dbWriter.write { db in
+            for record in records {
+                try record.save(db)
+            }
+        }
+    }
+
     public func findByName(_ name: String) async throws -> Exercise? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return try await database.dbWriter.read { db in

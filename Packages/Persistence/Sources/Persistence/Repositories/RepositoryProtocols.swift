@@ -75,6 +75,7 @@ public protocol ExerciseRepository: Sendable {
         vbtOnly: Bool
     ) async throws -> [Exercise]
     func save(_ exercise: Exercise) async throws
+    func saveAll(_ exercises: [Exercise]) async throws
     func findByName(_ name: String) async throws -> Exercise?
 }
 

@@ -23,6 +23,9 @@ let package = Package(
             dependencies: [
                 "TrainingCore",
                 .product(name: "GRDB", package: "GRDB.swift")
+            ],
+            resources: [
+                .process("Resources")
             ]
         ),
         .testTarget(

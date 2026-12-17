@@ -1,0 +1,1538 @@
+{
+  "schemaVersion": 1,
+  "name": "GPP \u2014 General Preparation Phase",
+  "weeksCount": 3,
+  "daysPerWeek": 3,
+  "notes": "4x 3-week cycle (Block 1: GPP, Week 1 sample imported as user template data).",
+  "sessions": [
+    {
+      "weekNumber": 1,
+      "dayNumber": 1,
+      "title": "Week 1 \u00b7 Day 1",
+      "notes": null,
+      "blocks": [
+        {
+          "label": "A",
+          "blockType": "straight",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "Foam Roll",
+              "tempo": null,
+              "cues": "Spend 1-5 minutes working on soft tissue",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 300,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "B",
+          "blockType": "circuit",
+          "notes": "Warm-up mobility & inversion play",
+          "exercises": [
+            {
+              "exerciseName": "PVC Half Kneeling Lean Away Stretch + Anterior Hip Mob",
+              "tempo": null,
+              "cues": "Stretch lat and same-side hip flexor",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "each",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "each",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "Dead Hang Twists",
+              "tempo": null,
+              "cues": null,
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "Deep Squat + Rotate",
+              "tempo": null,
+              "cues": "Eyes follow hands, use elbows to open up hips",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": 12,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": 12,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "Freestanding Handstand",
+              "tempo": null,
+              "cues": "Play for ~30s",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "C",
+          "blockType": "superset",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "90-90 Hip IR Lift-off",
+              "tempo": null,
+              "cues": "8 each side",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": 8,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": 8,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "Crow Pose",
+              "tempo": null,
+              "cues": null,
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 10,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 10,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "D",
+          "blockType": "superset",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "Eccentric Goblet Squat",
+              "tempo": "5-3-X-0",
+              "cues": "5s down, 3s pause at bottom, explode up",
+              "restSeconds": 120,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": 5,
+                  "repsScope": "total",
+                  "loadHint": "Warm-up"
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "build",
+                  "targetReps": 5,
+                  "repsScope": "total",
+                  "loadHint": "Build"
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "build",
+                  "targetReps": 5,
+                  "repsScope": "total",
+                  "loadHint": "Build"
+                },
+                {
+                  "setNumber": 4,
+                  "setRole": "build",
+                  "targetReps": 5,
+                  "repsScope": "total",
+                  "loadHint": "Build"
+                }
+              ]
+            },
+            {
+              "exerciseName": "Deep Squat Pogos",
+              "tempo": null,
+              "cues": null,
+              "restSeconds": 90,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 10,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 10,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "working",
+                  "targetReps": 10,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 4,
+                  "setRole": "working",
+                  "targetReps": 10,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "E",
+          "blockType": "straight",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "Machine Chest-Supported Row",
+              "tempo": null,
+              "cues": "Use any chest-supported row machine available",
+              "restSeconds": 90,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": 12,
+                  "repsScope": "total"
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "build",
+                  "targetReps": 12,
+                  "repsScope": "total"
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "build",
+                  "targetReps": 10,
+                  "repsScope": "total"
+                },
+                {
+                  "setNumber": 4,
+                  "setRole": "build",
+                  "targetReps": 8,
+                  "repsScope": "total"
+                },
+                {
+                  "setNumber": 5,
+                  "setRole": "hard",
+                  "targetReps": 6,
+                  "repsScope": "total"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "F",
+          "blockType": "superset",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "ISO Tuck Front Lever",
+              "tempo": null,
+              "cues": "Hold :10~:20 per set",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 10,
+                  "targetDurationMaxSec": 20,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 10,
+                  "targetDurationMaxSec": 20,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "working",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 10,
+                  "targetDurationMaxSec": 20,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 4,
+                  "setRole": "working",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 10,
+                  "targetDurationMaxSec": 20,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "GHD MB Reverse Hyper",
+              "tempo": null,
+              "cues": "Use a 5-20 lb MB",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "5-20 lb MB"
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "5-20 lb MB"
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "working",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "5-20 lb MB"
+                },
+                {
+                  "setNumber": 4,
+                  "setRole": "working",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "5-20 lb MB"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "G",
+          "blockType": "superset",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "Pistol Squat off Box",
+              "tempo": null,
+              "cues": "4 each, weight optional",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 4,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "Weight optional"
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 4,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "Weight optional"
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "working",
+                  "targetReps": 4,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "Weight optional"
+                }
+              ]
+            },
+            {
+              "exerciseName": "Ab Wheel Rollout (Knee)",
+              "tempo": null,
+              "cues": null,
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "working",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "H",
+          "blockType": "straight",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "DB Incline Y's",
+              "tempo": "2-0-1-1",
+              "cues": "Hold top position for 1 second",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 10,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 10,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "weekNumber": 1,
+      "dayNumber": 2,
+      "title": "Week 1 \u00b7 Day 2",
+      "notes": null,
+      "blocks": [
+        {
+          "label": "A",
+          "blockType": "straight",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "Foam Roll",
+              "tempo": null,
+              "cues": "Spend 1-5 minutes working on soft tissue",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 300,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "B",
+          "blockType": "circuit",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "PVC Half Kneeling Lean Away Stretch + Anterior Hip Mob",
+              "tempo": null,
+              "cues": "Stretch lat and same-side hip flexor",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "each",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "each",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "Dead Hang",
+              "tempo": null,
+              "cues": null,
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "Wide Stance T-Spine Rotation",
+              "tempo": null,
+              "cues": null,
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": 12,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": 12,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "BW Bent Over Y's",
+              "tempo": null,
+              "cues": null,
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "C",
+          "blockType": "straight",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "Knee Jump",
+              "tempo": null,
+              "cues": null,
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": 2,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "D",
+          "blockType": "straight",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "2-DB RDL Jump",
+              "tempo": null,
+              "cues": "Hold 10-15 lb in each hand",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 3,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "10-15 lb each"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "E",
+          "blockType": "superset",
+          "notes": "Mismatched set counts: 8 sets Hang Power Clean + 7 sets 2-DB Drop Box Jump",
+          "exercises": [
+            {
+              "exerciseName": "Hang Power Clean",
+              "tempo": null,
+              "cues": "Good technique only; RPE 1-10 scale",
+              "restSeconds": 120,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "bar_only",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "loadHint": "Bar only"
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "build",
+                  "targetReps": 3,
+                  "repsScope": "total",
+                  "targetRpe": 3.0
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "build",
+                  "targetReps": 3,
+                  "repsScope": "total",
+                  "targetRpe": 4.0
+                },
+                {
+                  "setNumber": 4,
+                  "setRole": "build",
+                  "targetReps": 3,
+                  "repsScope": "total",
+                  "targetRpe": 5.0
+                },
+                {
+                  "setNumber": 5,
+                  "setRole": "build",
+                  "targetReps": 3,
+                  "repsScope": "total",
+                  "targetRpe": 6.0
+                },
+                {
+                  "setNumber": 6,
+                  "setRole": "build",
+                  "targetReps": 3,
+                  "repsScope": "total",
+                  "targetRpe": 7.0
+                },
+                {
+                  "setNumber": 7,
+                  "setRole": "hard",
+                  "targetReps": 3,
+                  "repsScope": "total",
+                  "targetRpe": 8.0
+                },
+                {
+                  "setNumber": 8,
+                  "setRole": "hard",
+                  "targetReps": 3,
+                  "repsScope": "total",
+                  "targetRpe": 8.0
+                }
+              ]
+            },
+            {
+              "exerciseName": "2-DB Drop Box Jump",
+              "tempo": null,
+              "cues": "Hold 10-20 lb in each hand",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 1,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "10-20 lb each"
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 1,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "10-20 lb each"
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "working",
+                  "targetReps": 1,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "10-20 lb each"
+                },
+                {
+                  "setNumber": 4,
+                  "setRole": "working",
+                  "targetReps": 1,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "10-20 lb each"
+                },
+                {
+                  "setNumber": 5,
+                  "setRole": "working",
+                  "targetReps": 1,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "10-20 lb each"
+                },
+                {
+                  "setNumber": 6,
+                  "setRole": "working",
+                  "targetReps": 1,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "10-20 lb each"
+                },
+                {
+                  "setNumber": 7,
+                  "setRole": "working",
+                  "targetReps": 1,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": "10-20 lb each"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "F",
+          "blockType": "circuit",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "DB Eccentric-Accentuated Single Arm Row",
+              "tempo": "5-0-1-0",
+              "cues": "5s eccentric every rep, full ROM with scapula",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 5,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 5,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "working",
+                  "targetReps": 5,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "Elevated Side Plank Dips",
+              "tempo": null,
+              "cues": "5 each, slow and controlled",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 5,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 5,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "working",
+                  "targetReps": 5,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "Deficit Push-up",
+              "tempo": null,
+              "cues": "Tap chest to floor; 4 eccentric (4s down) + 4 regular",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "working",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "G",
+          "blockType": "straight",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "Cable External Rotation at 0 Degree Abduction",
+              "tempo": null,
+              "cues": null,
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 10,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 10,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "weekNumber": 1,
+      "dayNumber": 3,
+      "title": "Week 1 \u00b7 Day 3",
+      "notes": null,
+      "blocks": [
+        {
+          "label": "A",
+          "blockType": "straight",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "Cartwheel",
+              "tempo": null,
+              "cues": "Warm-up play with cartwheels",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "B",
+          "blockType": "straight",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "Foam Roll",
+              "tempo": null,
+              "cues": "Spend 1-5 minutes working on soft tissue",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 300,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "C",
+          "blockType": "circuit",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "PVC Half Kneeling Lean Away Stretch + Anterior Hip Mob",
+              "tempo": null,
+              "cues": "Stretch lat and same-side hip flexor",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "each",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "each",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "1/2 Kneel Banded Lat Stretch",
+              "tempo": null,
+              "cues": null,
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "each",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": null,
+                  "repsScope": "each",
+                  "targetDurationMinSec": 30,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "Hand-Supported Shin Box Switch",
+              "tempo": null,
+              "cues": "10 reps total",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": 10,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": 10,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "Cable Face Pull + Y-Press",
+              "tempo": null,
+              "cues": null,
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "warmup",
+                  "targetReps": 8,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "D",
+          "blockType": "circuit",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "Eccentric-Accentuated Chin-up",
+              "tempo": "5-0-1-0",
+              "cues": "5s down every rep; chin-up or neutral grip; first round BW only, choice weight sets 2-4",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "bw_only",
+                  "targetReps": 3,
+                  "repsScope": "total",
+                  "loadHint": "BW only"
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 3,
+                  "repsScope": "total",
+                  "loadHint": "Choice weight"
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "working",
+                  "targetReps": 3,
+                  "repsScope": "total",
+                  "loadHint": "Choice weight"
+                },
+                {
+                  "setNumber": 4,
+                  "setRole": "working",
+                  "targetReps": 3,
+                  "repsScope": "total",
+                  "loadHint": "Choice weight"
+                }
+              ]
+            },
+            {
+              "exerciseName": "Tall Kneeling MB Slam",
+              "tempo": null,
+              "cues": null,
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 6,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 6,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "working",
+                  "targetReps": 6,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 4,
+                  "setRole": "working",
+                  "targetReps": 6,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "Hollow Hold",
+              "tempo": null,
+              "cues": "Keep lower back snug on the floor",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 20,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 20,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "working",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 20,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 4,
+                  "setRole": "working",
+                  "targetReps": null,
+                  "repsScope": "total",
+                  "targetDurationMinSec": 20,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "E",
+          "blockType": "superset",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "DB Eccentric-Accentuated Bench Press",
+              "tempo": "5-0-1-0",
+              "cues": "5s eccentric every rep",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "warmup",
+                  "targetReps": 5,
+                  "repsScope": "total"
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "build",
+                  "targetReps": 5,
+                  "repsScope": "total"
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "build",
+                  "targetReps": 5,
+                  "repsScope": "total"
+                }
+              ]
+            },
+            {
+              "exerciseName": "Push-up Lateral Depth Jump",
+              "tempo": null,
+              "cues": "4 total reps, move quick",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 4,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 4,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 3,
+                  "setRole": "working",
+                  "targetReps": 4,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": "F",
+          "blockType": "superset",
+          "notes": null,
+          "exercises": [
+            {
+              "exerciseName": "Head-Supported Single Arm Y",
+              "tempo": null,
+              "cues": "High incline = easy, low incline = hard; 10 each",
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 10,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 10,
+                  "repsScope": "each",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            },
+            {
+              "exerciseName": "Full ROM Band Pull-Apart",
+              "tempo": null,
+              "cues": null,
+              "restSeconds": null,
+              "sets": [
+                {
+                  "setNumber": 1,
+                  "setRole": "working",
+                  "targetReps": 20,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                },
+                {
+                  "setNumber": 2,
+                  "setRole": "working",
+                  "targetReps": 20,
+                  "repsScope": "total",
+                  "targetDurationMinSec": null,
+                  "targetDurationMaxSec": null,
+                  "targetRpe": null,
+                  "loadHint": null
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
