@@ -24,6 +24,7 @@ public struct ProgressDashboardView: View {
                     workoutRepository: container.workoutRepository,
                     programRepository: container.programRepository,
                     exerciseRepository: container.exerciseRepository,
+                    vbtRecordingRepository: container.vbtRecordingRepository,
                     displayUnit: unit
                 )
                 viewModel = vm

@@ -11,6 +11,8 @@ public struct SettingsView: View {
     @State private var heightCmText: String = ""
     @State private var videoCapGB: Int = 5
     @State private var retentionDays: Int = 30
+    @State private var usedVideoBytes: Int64 = 0
+    @State private var isPruning: Bool = false
     @State private var statusMessage: String?
 
     public init() {}
@@ -37,8 +39,19 @@ public struct SettingsView: View {
                 }
 
                 Section {
+                    HStack {
+                        Text("Used Video Storage")
+                        Spacer()
+                        Text(ByteCountFormatter.string(fromByteCount: usedVideoBytes, countStyle: .file))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
                     Stepper("Storage Cap: \(videoCapGB) GB", value: $videoCapGB, in: 1...50)
                     Stepper("Auto-Prune After: \(retentionDays) days", value: $retentionDays, in: 7...180, step: 7)
+                    Button("Prune Unstarred Clips Now") {
+                        Task { await pruneNow() }
+                    }
+                    .disabled(isPruning)
                 } header: {
                     Text("VBT Video Storage")
                 } footer: {
@@ -77,12 +90,35 @@ public struct SettingsView: View {
     }
 
     private func loadFromContainer() {
+        usedVideoBytes = container.clipStorageManager.totalVideoBytes()
         guard let user = container.currentUser else { return }
         displayName = user.displayName
         weightUnit = user.preferredWeightUnit
         heightCmText = user.heightCm.map { String(format: "%.0f", $0) } ?? ""
         videoCapGB = max(1, user.videoStorageCapMB / 1024)
         retentionDays = user.videoRetentionDays
+    }
+
+    private func pruneNow() async {
+        isPruning = true
+        defer { isPruning = false }
+        do {
+            let store = VBTRepositoryClipStoreAdapter(repository: container.vbtRecordingRepository)
+            let report = try await container.clipStorageManager.pruneIfNeeded(
+                capMB: videoCapGB * 1024,
+                maxAgeDays: retentionDays,
+                store: store
+            )
+            usedVideoBytes = report.remainingVideoBytes
+            if report.deletedRecordingIDs.isEmpty {
+                statusMessage = "No unstarred clips exceeded \(retentionDays) days or \(videoCapGB) GB."
+            } else {
+                let freed = ByteCountFormatter.string(fromByteCount: report.freedBytes, countStyle: .file)
+                statusMessage = "Pruned \(report.deletedRecordingIDs.count) clip(s), freeing \(freed)."
+            }
+        } catch {
+            statusMessage = "Prune failed: \(error.localizedDescription)"
+        }
     }
 
     private func saveProfile() async {
