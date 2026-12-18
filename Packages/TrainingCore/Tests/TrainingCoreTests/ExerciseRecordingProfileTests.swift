@@ -137,3 +137,30 @@ import Testing
     #expect(profile.showsDurationTimer == true)
     #expect(profile.showsDurationInput == true)
 }
+
+@Test func supportsBoxHeightOnlyForBoxExercisesAndLoggedHeights() {
+    let boxJump = Exercise(name: "2-DB Drop Box Jump", category: .plyometric, equipmentType: .dumbbellPair, movementPattern: .jump)
+    let boxSquat = Exercise(name: "Barbell Box Squat", category: .strength, equipmentType: .barbell, movementPattern: .squat)
+    let pistolBox = Exercise(name: "Pistol Squat off Box", category: .strength, equipmentType: .bodyweight, movementPattern: .squat)
+    let backSquat = Exercise(name: "Barbell Back Squat", category: .strength, equipmentType: .barbell, movementPattern: .squat)
+    let shinBox = Exercise(name: "Hand-Supported Shin Box Switch", category: .mobility, equipmentType: .bodyweight, movementPattern: .mobility, defaultMetric: .duration)
+    let clean = Exercise(name: "Hang Power Clean", category: .power, equipmentType: .barbell, movementPattern: .olympic)
+
+    #expect(ExerciseRecordingProfile.supportsBoxHeight(exercise: boxJump) == true)
+    #expect(ExerciseRecordingProfile.supportsBoxHeight(exercise: boxSquat) == true)
+    #expect(ExerciseRecordingProfile.supportsBoxHeight(exercise: pistolBox) == true)
+    #expect(ExerciseRecordingProfile.supportsBoxHeight(exercise: backSquat) == false)
+    #expect(ExerciseRecordingProfile.supportsBoxHeight(exercise: shinBox) == false)
+    #expect(ExerciseRecordingProfile.supportsBoxHeight(exercise: clean) == false)
+
+    let historicalSetWithHeight = LoggedSet(
+        workoutSessionId: UUID(),
+        exerciseId: backSquat.id,
+        blockLabel: "A",
+        exerciseOrder: 0,
+        setNumber: 1,
+        heightValue: 18,
+        heightUnit: .inches
+    )
+    #expect(ExerciseRecordingProfile.supportsBoxHeight(exercise: backSquat, set: historicalSetWithHeight) == true)
+}

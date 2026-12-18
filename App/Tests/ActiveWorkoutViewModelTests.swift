@@ -75,6 +75,7 @@ import TrainingCore
     let r2CleanSet1 = try #require(vm2.loggedSets.first { $0.exerciseId == clean.id && $0.setNumber == 1 })
     let prevText = vm2.previousReferenceText(for: r2CleanSet1)
     #expect(prevText?.contains("205") == true)
+    #expect(prevText?.contains("Optional(") == false)
 
     // 2. Logging Run #2 Set 1 (Top 2RM = 225 lb) auto-fills Set 2 (90% back-off) with 202.5 lb!
     var updatedTop = r2CleanSet1
@@ -110,4 +111,60 @@ import TrainingCore
     try await vm2.addExercise(squat, defaultUnit: .lb)
     let addedBlock = try #require(vm2.loggedSets.first { $0.exerciseId == squat.id }?.blockLabel)
     #expect(addedBlock != "E")
+}
+
+@MainActor
+@Test func fillRemainingSetsWithFirstSetWeightCopiesWeightAndUnitAcrossSets() async throws {
+    let container = try AppContainer.makeInMemory()
+    await container.bootstrap()
+
+    let user = try #require(container.currentUser)
+    let squat = try #require(try await container.exerciseRepository.findByName("Barbell Back Squat"))
+    let row = try #require(try await container.exerciseRepository.findByName("Machine Chest-Supported Row"))
+
+    let cycle = CycleTemplate(ownerUserId: user.id, name: "Fill Test", weeksCount: 1, daysPerWeek: 1)
+    let day = SessionTemplate(ownerUserId: user.id, cycleTemplateId: cycle.id, weekNumber: 1, dayNumber: 1, title: "Day 1")
+    let blockA = BlockTemplate(sessionTemplateId: day.id, label: "A", orderIndex: 0, blockType: .superset)
+    let squatRx = ExercisePrescription(blockTemplateId: blockA.id, exerciseId: squat.id, orderIndex: 0)
+    let rowRx = ExercisePrescription(blockTemplateId: blockA.id, exerciseId: row.id, orderIndex: 1)
+    let squatSets = (1...3).map { SetPrescription(exercisePrescriptionId: squatRx.id, setNumber: $0, setRole: .working, targetReps: 5) }
+    let rowSets = [SetPrescription(exercisePrescriptionId: rowRx.id, setNumber: 1, setRole: .working, targetReps: 10)]
+    let fullDay = FullSessionTemplate(
+        session: day,
+        blocks: [
+            BlockWithExercises(
+                block: blockA,
+                exercises: [
+                    ExercisePrescriptionBundle(prescription: squatRx, exercise: squat, sets: squatSets),
+                    ExercisePrescriptionBundle(prescription: rowRx, exercise: row, sets: rowSets)
+                ]
+            )
+        ]
+    )
+    try await container.programRepository.saveCycleTemplate(FullCycleTemplate(cycle: cycle, sessions: [fullDay]))
+
+    let vm = ActiveWorkoutViewModel(
+        workoutRepository: container.workoutRepository,
+        exerciseRepository: container.exerciseRepository,
+        vbtRecordingRepository: container.vbtRecordingRepository
+    )
+    try await vm.startSession(from: fullDay, cycleRun: nil, ownerUserId: user.id, defaultUnit: .lb)
+
+    let squatSet1 = try #require(vm.loggedSets.first { $0.exerciseId == squat.id && $0.setNumber == 1 })
+    await vm.updateSet(id: squatSet1.id) {
+        $0.weightValue = 100.0
+        $0.weightUnit = .kg
+    }
+
+    try await vm.fillRemainingSetsWithFirstSetWeight(blockLabel: "A", exerciseId: squat.id)
+
+    let updatedSquatSets = vm.loggedSets
+        .filter { $0.exerciseId == squat.id }
+        .sorted { $0.setNumber < $1.setNumber }
+    #expect(updatedSquatSets.count == 3)
+    #expect(updatedSquatSets.allSatisfy { $0.weightValue == 100.0 && $0.weightUnit == .kg })
+
+    // Other exercise in the same block remains untouched.
+    let rowSet1 = try #require(vm.loggedSets.first { $0.exerciseId == row.id })
+    #expect(rowSet1.weightValue == nil)
 }

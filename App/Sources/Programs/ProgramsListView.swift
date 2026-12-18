@@ -19,9 +19,12 @@ public struct ProgramsListView: View {
                 content(for: viewModel)
             } else {
                 ProgressView("Loading programmes…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .editorialAmbientBackground(accent: Theme.TabAccent.programmes)
             }
         }
         .navigationTitle("Programmes")
+        .navigationBarTitleDisplayMode(.inline)
         .task {
             if viewModel == nil, let user = container.currentUser {
                 let vm = ProgramsViewModel(
@@ -38,109 +41,51 @@ public struct ProgramsListView: View {
 
     @ViewBuilder
     private func content(for vm: ProgramsViewModel) -> some View {
-        List {
-            if let bannerMessage {
-                Section {
-                    Label(bannerMessage, systemImage: "checkmark.circle.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(.green)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    Text("PROGRAMMES")
+                        .font(.caption.weight(.semibold))
+                        .tracking(0.8)
+                        .foregroundStyle(Theme.TabAccent.programmes.primary)
+                    Text("Programmes")
+                        .font(.title2.bold())
+                        .tracking(-0.4)
                 }
-            }
 
-            if let errorMessage = vm.errorMessage {
-                Section {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(.red)
+                if let bannerMessage {
+                    InlineBanner(
+                        message: bannerMessage,
+                        systemImage: "checkmark.circle.fill",
+                        tone: .info
+                    )
                 }
-            }
 
-            if !vm.activeRuns.isEmpty {
-                Section("Active Cycle Runs") {
-                    ForEach(vm.activeRuns) { run in
-                        let title = vm.cycles.first(where: { $0.id == run.cycleTemplateId })?.name ?? "Training Cycle"
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(title)
-                                    .font(.headline)
-                                Text("Run #\(run.runNumber) · Started \(run.startedAt.formatted(date: .abbreviated, time: .omitted))")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text("Active")
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Color.green.opacity(0.16))
-                                .foregroundStyle(.green)
-                                .clipShape(Capsule())
-                        }
+                if let errorMessage = vm.errorMessage {
+                    InlineBanner(
+                        message: errorMessage,
+                        systemImage: "exclamationmark.triangle.fill",
+                        tone: .error,
+                        retryTitle: "Retry"
+                    ) {
+                        Task { await vm.loadAll() }
                     }
                 }
-            }
 
-            Section("Multi-Week Cycles") {
-                if vm.cycles.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Cycles Yet", systemImage: "calendar.badge.plus")
-                    } description: {
-                        Text("Create a custom multi-week block, import a JSON template, or load the sample GPP Week 1 cycle.")
-                    } actions: {
-                        Button("Load Sample GPP Week 1") {
-                            Task { await loadSampleGPP(vm) }
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
-                    .listRowBackground(Color.clear)
-                } else {
-                    ForEach(vm.cycles) { cycle in
-                        NavigationLink {
-                            CycleTemplateEditorView(cycleId: cycle.id, viewModel: vm)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(cycle.name)
-                                    .font(.headline)
-                                Text("\(cycle.weeksCount) weeks · \(cycle.daysPerWeek) days/week")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.vertical, 2)
-                        }
-                        .swipeActions(edge: .trailing) {
-                            Button("Start Run") {
-                                Task { await startRun(cycle, vm: vm) }
-                            }
-                            .tint(.accentColor)
-                        }
-                    }
+                if !vm.activeRuns.isEmpty {
+                    activeRunsSection(vm: vm)
                 }
-            }
 
-            Section("Standalone Custom Sessions") {
-                if vm.standaloneSessions.isEmpty {
-                    Text("Use + to build a one-off custom workout.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(vm.standaloneSessions) { session in
-                        NavigationLink {
-                            SessionTemplateEditorView(
-                                sessionId: session.id,
-                                viewModel: vm,
-                                onSave: { updated in
-                                    try await vm.saveStandaloneSession(updated)
-                                }
-                            )
-                        } label: {
-                            Text(session.title)
-                                .font(.body.weight(.medium))
-                        }
-                    }
-                }
+                cyclesSection(vm: vm)
+                standaloneSessionsSection(vm: vm)
             }
+            .frame(maxWidth: Theme.Layout.readableMaxWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, Theme.Spacing.lg)
+            .padding(.top, Theme.Spacing.sm)
+            .padding(.bottom, Theme.Spacing.xxl)
         }
-        .listStyle(.insetGrouped)
+        .editorialAmbientBackground(accent: Theme.TabAccent.programmes)
         .refreshable {
             await vm.loadAll()
         }
@@ -169,8 +114,10 @@ public struct ProgramsListView: View {
                         Label("Load Sample GPP Week 1", systemImage: "sparkles")
                     }
                 } label: {
-                    Label("Add Programme", systemImage: "plus")
+                    Image(systemName: "plus")
+                        .frame(minWidth: Theme.Layout.minTapTarget, minHeight: Theme.Layout.minTapTarget)
                 }
+                .accessibilityLabel("Add Programme")
             }
         }
         .sheet(isPresented: $isShowingNewCycleSheet) {
@@ -187,6 +134,207 @@ public struct ProgramsListView: View {
             Task { await handleImportResult(result, vm: vm) }
         }
     }
+
+    // MARK: - Sections
+
+    private func activeRunsSection(vm: ProgramsViewModel) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            Text("ACTIVE CYCLE RUNS")
+                .font(.caption2.weight(.semibold))
+                .tracking(0.8)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, Theme.Spacing.xs)
+
+            VStack(spacing: 0) {
+                ForEach(Array(vm.activeRuns.enumerated()), id: \.element.id) { index, run in
+                    let title = vm.cycles.first(where: { $0.id == run.cycleTemplateId })?.name ?? "Training Cycle"
+                    HStack(spacing: Theme.Spacing.md) {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                            Text(title)
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                            Text("Run #\(run.runNumber) · Started \(run.startedAt.formatted(date: .abbreviated, time: .omitted))")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
+                        Text("Active")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.Colors.optimal)
+                            .padding(.horizontal, Theme.Spacing.sm + 2)
+                            .padding(.vertical, 4)
+                            .background(Theme.Colors.optimalTint, in: Capsule())
+                    }
+                    .padding(.horizontal, Theme.Spacing.lg)
+                    .padding(.vertical, Theme.Spacing.md)
+                    .frame(minHeight: Theme.Layout.minTapTarget)
+
+                    if index < vm.activeRuns.count - 1 {
+                        Rectangle()
+                            .fill(Theme.Colors.hairline)
+                            .frame(height: 0.5)
+                            .padding(.leading, Theme.Spacing.lg)
+                    }
+                }
+            }
+            .glassCard()
+        }
+    }
+
+    private func cyclesSection(vm: ProgramsViewModel) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            Text("MULTI-WEEK CYCLES")
+                .font(.caption2.weight(.semibold))
+                .tracking(0.8)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, Theme.Spacing.xs)
+
+            if vm.cycles.isEmpty {
+                ContentUnavailableView {
+                    Label("No Cycles Yet", systemImage: "calendar.badge.plus")
+                } description: {
+                    Text("Create a custom multi-week block, import a JSON template, or load the sample GPP Week 1 cycle.")
+                } actions: {
+                    Button("Load Sample GPP Week 1") {
+                        Task { await loadSampleGPP(vm) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding(.vertical, Theme.Spacing.lg)
+                .frame(maxWidth: .infinity)
+                .background(Theme.Colors.surfaceCard, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.card)
+                        .stroke(Theme.Colors.hairline, lineWidth: 0.5)
+                )
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(vm.cycles.enumerated()), id: \.element.id) { index, cycle in
+                        HStack(spacing: Theme.Spacing.md) {
+                            NavigationLink {
+                                CycleTemplateEditorView(cycleId: cycle.id, viewModel: vm)
+                            } label: {
+                                HStack(spacing: Theme.Spacing.sm) {
+                                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                                        Text(cycle.name)
+                                            .font(.headline)
+                                            .foregroundStyle(.primary)
+                                        Text("\(cycle.weeksCount) weeks · \(cycle.daysPerWeek) days/week")
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                    }
+
+                                    Spacer(minLength: Theme.Spacing.sm)
+
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .frame(maxWidth: .infinity, minHeight: Theme.Layout.minTapTarget, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                Task { await startRun(cycle, vm: vm) }
+                            } label: {
+                                Text("Start Run")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Theme.TabAccent.programmes.onPrimary)
+                                    .padding(.horizontal, Theme.Spacing.md)
+                                    .frame(minHeight: 34)
+                                    .background(Theme.TabAccent.programmes.gradient, in: Capsule())
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, Theme.Spacing.lg)
+                        .padding(.vertical, Theme.Spacing.md)
+
+                        if index < vm.cycles.count - 1 {
+                            Rectangle()
+                                .fill(Theme.Colors.hairline)
+                                .frame(height: 0.5)
+                                .padding(.leading, Theme.Spacing.lg)
+                        }
+                    }
+                }
+                .glassCard()
+            }
+        }
+    }
+
+    private func standaloneSessionsSection(vm: ProgramsViewModel) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            Text("STANDALONE CUSTOM SESSIONS")
+                .font(.caption2.weight(.semibold))
+                .tracking(0.8)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, Theme.Spacing.xs)
+
+            if vm.standaloneSessions.isEmpty {
+                HStack(spacing: Theme.Spacing.sm) {
+                    Image(systemName: "doc.badge.plus")
+                        .foregroundStyle(.secondary)
+                    Text("Use + to build a one-off custom workout.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Theme.Spacing.lg)
+                .background(Theme.Colors.surfaceCard, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.card)
+                        .stroke(Theme.Colors.hairline, lineWidth: 0.5)
+                )
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(vm.standaloneSessions.enumerated()), id: \.element.id) { index, session in
+                        NavigationLink {
+                            SessionTemplateEditorView(
+                                sessionId: session.id,
+                                viewModel: vm,
+                                onSave: { updated in
+                                    try await vm.saveStandaloneSession(updated)
+                                }
+                            )
+                        } label: {
+                            HStack(spacing: Theme.Spacing.md) {
+                                Text(session.title)
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(.horizontal, Theme.Spacing.lg)
+                            .padding(.vertical, Theme.Spacing.md)
+                            .frame(minHeight: Theme.Layout.minTapTarget)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        if index < vm.standaloneSessions.count - 1 {
+                            Rectangle()
+                                .fill(Theme.Colors.hairline)
+                                .frame(height: 0.5)
+                                .padding(.leading, Theme.Spacing.lg)
+                        }
+                    }
+                }
+                .background(Theme.Colors.surfaceCard, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.card)
+                        .stroke(Theme.Colors.hairline, lineWidth: 0.5)
+                )
+            }
+        }
+    }
+
+    // MARK: - Actions
 
     private func loadSampleGPP(_ vm: ProgramsViewModel) async {
         do {
@@ -238,22 +386,43 @@ private struct CreateCycleSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Cycle Details") {
-                    TextField("Name (e.g. GPP Block)", text: $name)
-                    Stepper("Weeks: \(weeksCount)", value: $weeksCount, in: 1...16)
-                    Stepper("Days per Week: \(daysPerWeek)", value: $daysPerWeek, in: 1...7)
-                }
-                Section("Notes") {
-                    TextField("Optional goals or block notes", text: $notes, axis: .vertical)
-                        .lineLimit(2...4)
-                }
-                if let errorMessage {
-                    Section {
-                        Text(errorMessage).foregroundStyle(.red).font(.footnote)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
+                    if let errorMessage {
+                        InlineBanner(message: errorMessage, systemImage: "exclamationmark.triangle.fill", tone: .error)
                     }
+
+                    VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                        Text("CYCLE DETAILS")
+                            .font(.caption2.weight(.semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(.secondary)
+
+                        TextField("Name (e.g. GPP Block)", text: $name)
+                            .padding(Theme.Spacing.md)
+                            .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+
+                        Stepper("Weeks: \(weeksCount)", value: $weeksCount, in: 1...16)
+                            .font(.subheadline.monospacedDigit())
+                            .padding(Theme.Spacing.md)
+                            .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+
+                        Stepper("Days per Week: \(daysPerWeek)", value: $daysPerWeek, in: 1...7)
+                            .font(.subheadline.monospacedDigit())
+                            .padding(Theme.Spacing.md)
+                            .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+
+                        TextField("Optional goals or block notes", text: $notes, axis: .vertical)
+                            .lineLimit(2...4)
+                            .padding(Theme.Spacing.md)
+                            .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+                    }
+                    .padding(Theme.Spacing.lg)
+                    .background(Theme.Colors.surfaceCard, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
                 }
+                .padding(Theme.Spacing.lg)
             }
+            .editorialAmbientBackground(accent: Theme.TabAccent.programmes)
             .navigationTitle("New Cycle")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -279,6 +448,7 @@ private struct CreateCycleSheet: View {
                 }
             }
         }
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -292,18 +462,33 @@ private struct CreateStandaloneSessionSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Session Details") {
-                    TextField("Title (e.g. Upper Power Day)", text: $title)
-                    TextField("Optional notes", text: $notes, axis: .vertical)
-                        .lineLimit(2...4)
-                }
-                if let errorMessage {
-                    Section {
-                        Text(errorMessage).foregroundStyle(.red).font(.footnote)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
+                    if let errorMessage {
+                        InlineBanner(message: errorMessage, systemImage: "exclamationmark.triangle.fill", tone: .error)
                     }
+
+                    VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                        Text("SESSION DETAILS")
+                            .font(.caption2.weight(.semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(.secondary)
+
+                        TextField("Title (e.g. Upper Power Day)", text: $title)
+                            .padding(Theme.Spacing.md)
+                            .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+
+                        TextField("Optional notes", text: $notes, axis: .vertical)
+                            .lineLimit(2...4)
+                            .padding(Theme.Spacing.md)
+                            .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+                    }
+                    .padding(Theme.Spacing.lg)
+                    .background(Theme.Colors.surfaceCard, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
                 }
+                .padding(Theme.Spacing.lg)
             }
+            .editorialAmbientBackground(accent: Theme.TabAccent.programmes)
             .navigationTitle("New Custom Session")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -327,5 +512,6 @@ private struct CreateStandaloneSessionSheet: View {
                 }
             }
         }
+        .preferredColorScheme(.dark)
     }
 }

@@ -175,6 +175,7 @@ public struct ExercisePrescription: Identifiable, Codable, Equatable, Hashable, 
     public var tempo: String?
     public var cues: String?
     public var restSeconds: Int?
+    public var videoURL: String?
     public let createdAt: Date
     public var updatedAt: Date
     public var deletedAt: Date?
@@ -187,6 +188,7 @@ public struct ExercisePrescription: Identifiable, Codable, Equatable, Hashable, 
         tempo: String? = nil,
         cues: String? = nil,
         restSeconds: Int? = nil,
+        videoURL: String? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
         deletedAt: Date? = nil
@@ -198,6 +200,7 @@ public struct ExercisePrescription: Identifiable, Codable, Equatable, Hashable, 
         self.tempo = tempo
         self.cues = cues
         self.restSeconds = restSeconds
+        self.videoURL = videoURL
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt

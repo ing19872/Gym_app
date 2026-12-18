@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 public struct CycleTemplateEditorView: View {
     @Environment(AppContainer.self) private var container
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let cycleId: UUID
     let viewModel: ProgramsViewModel
 
@@ -13,6 +14,8 @@ public struct CycleTemplateEditorView: View {
     @State private var weeksCount: Int = 3
     @State private var daysPerWeek: Int = 3
     @State private var cycleNotes: String = ""
+    @State private var selectedWeek: Int = 1
+    @State private var isSettingsExpanded: Bool = true
 
     @State private var exportDocument: JSONFileDocument?
     @State private var isExportingJSON = false
@@ -30,10 +33,13 @@ public struct CycleTemplateEditorView: View {
                 editorForm(for: fullCycle)
             } else {
                 ProgressView("Loading cycle…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .editorialAmbientBackground(accent: Theme.TabAccent.programmes)
             }
         }
         .navigationTitle(cycleName.isEmpty ? "Cycle" : cycleName)
         .navigationBarTitleDisplayMode(.inline)
+        .hidesFloatingTabBar()
         .task { await reload() }
         .fileExporter(
             isPresented: $isExportingJSON,
@@ -49,103 +55,323 @@ public struct CycleTemplateEditorView: View {
 
     @ViewBuilder
     private func editorForm(for bundle: FullCycleTemplate) -> some View {
-        Form {
-            if let statusBanner {
-                Section {
-                    Label(statusBanner, systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                        .font(.subheadline)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
+                if let statusBanner {
+                    InlineBanner(
+                        message: statusBanner,
+                        systemImage: "checkmark.circle.fill",
+                        tone: .info
+                    )
                 }
-            }
 
-            if let errorMessage {
-                Section {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
-                        .font(.subheadline)
+                if let errorMessage {
+                    InlineBanner(
+                        message: errorMessage,
+                        systemImage: "exclamationmark.triangle.fill",
+                        tone: .error
+                    )
                 }
-            }
 
-            Section("Cycle Settings") {
-                TextField("Cycle Name", text: $cycleName)
-                Stepper("Weeks: \(weeksCount)", value: $weeksCount, in: 1...16)
-                Stepper("Days / Week: \(daysPerWeek)", value: $daysPerWeek, in: 1...7)
-                TextField("Notes", text: $cycleNotes, axis: .vertical)
-                    .lineLimit(2...4)
+                // Collapsible Cycle Settings Card
+                VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                    Button {
+                        if reduceMotion {
+                            isSettingsExpanded.toggle()
+                        } else {
+                            withAnimation(.snappy(duration: 0.25)) {
+                                isSettingsExpanded.toggle()
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: Theme.Spacing.sm) {
+                            Label("CYCLE SETTINGS", systemImage: "slider.horizontal.3")
+                                .font(.caption2.weight(.semibold))
+                                .tracking(0.8)
+                                .foregroundStyle(Theme.TabAccent.programmes.primary)
 
-                Button("Save Cycle Settings") {
-                    Task { await saveMetadata() }
+                            Spacer()
+
+                            if !isSettingsExpanded {
+                                Text("\(weeksCount)w · \(daysPerWeek)d/wk")
+                                    .font(.caption.monospacedDigit().weight(.medium))
+                                    .foregroundStyle(.secondary)
+                            }
+
+                            Image(systemName: isSettingsExpanded ? "chevron.up" : "chevron.down")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(minHeight: Theme.Layout.minTapTarget)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if isSettingsExpanded {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                            Text("CYCLE NAME")
+                                .font(.caption2.weight(.semibold))
+                                .tracking(0.8)
+                                .foregroundStyle(.secondary)
+                            TextField("Cycle Name", text: $cycleName)
+                                .font(.body.weight(.medium))
+                                .padding(Theme.Spacing.md)
+                                .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+                        }
+
+                        Stepper("Weeks: \(weeksCount)", value: $weeksCount, in: 1...16)
+                            .font(.subheadline.monospacedDigit().weight(.medium))
+                            .fontDesign(.rounded)
+                            .padding(Theme.Spacing.md)
+                            .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+
+                        Stepper("Days / Week: \(daysPerWeek)", value: $daysPerWeek, in: 1...7)
+                            .font(.subheadline.monospacedDigit().weight(.medium))
+                            .fontDesign(.rounded)
+                            .padding(Theme.Spacing.md)
+                            .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+
+                        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                            Text("NOTES")
+                                .font(.caption2.weight(.semibold))
+                                .tracking(0.8)
+                                .foregroundStyle(.secondary)
+                            TextField("Notes", text: $cycleNotes, axis: .vertical)
+                                .lineLimit(2...4)
+                                .padding(Theme.Spacing.md)
+                                .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+                        }
+
+                        Button {
+                            Task { await saveMetadata() }
+                        } label: {
+                            Text("Save Cycle Settings")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.TabAccent.programmes.onPrimary)
+                                .frame(maxWidth: .infinity, minHeight: Theme.Layout.minTapTarget)
+                                .background(Theme.TabAccent.programmes.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .fontWeight(.semibold)
-            }
+                .padding(Theme.Spacing.lg)
+                .glassCard()
 
-            Section {
-                Button {
-                    Task { await startNewRun() }
-                } label: {
-                    Label("Start New Cycle Run", systemImage: "play.fill")
-                        .fontWeight(.semibold)
+                // Quick Actions Card
+                VStack(spacing: Theme.Spacing.sm) {
+                    Button {
+                        Task { await startNewRun() }
+                    } label: {
+                        Label("Start New Cycle Run", systemImage: "play.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.black)
+                            .frame(maxWidth: .infinity, minHeight: Theme.Layout.minTapTarget)
+                            .background(Theme.Colors.optimalGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        Task { await prepareExport() }
+                    } label: {
+                        Label("Export Cycle as JSON", systemImage: "square.and.arrow.up")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, minHeight: Theme.Layout.minTapTarget)
+                            .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+                    }
+                    .buttonStyle(.plain)
                 }
-                Button {
-                    Task { await prepareExport() }
-                } label: {
-                    Label("Export Cycle as JSON", systemImage: "square.and.arrow.up")
-                }
-            }
+                .padding(Theme.Spacing.lg)
+                .glassCard()
 
-            ForEach(1...max(1, weeksCount), id: \.self) { week in
-                let weekSessions = bundle.sessions
-                    .filter { $0.session.weekNumber == week }
-                    .sorted { ($0.session.dayNumber ?? 0) < ($1.session.dayNumber ?? 0) }
+                // Week Stepper Navigator + Focused Week Card
+                let totalWeeks = max(1, weeksCount)
+                let clampedWeek = min(max(1, selectedWeek), totalWeeks)
 
-                Section {
-                    if weekSessions.isEmpty {
-                        Text("No sessions in Week \(week) yet.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(weekSessions, id: \.session.id) { fullSession in
-                            NavigationLink {
-                                SessionTemplateEditorView(
-                                    sessionId: fullSession.session.id,
-                                    viewModel: viewModel,
-                                    onSave: { updatedSession in
-                                        try await saveUpdatedSession(updatedSession)
+                if totalWeeks > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: Theme.Spacing.sm) {
+                            ForEach(1...totalWeeks, id: \.self) { week in
+                                let isSelected = week == clampedWeek
+                                Button {
+                                    if reduceMotion {
+                                        selectedWeek = week
+                                    } else {
+                                        withAnimation(.snappy(duration: 0.25)) {
+                                            selectedWeek = week
+                                        }
                                     }
-                                )
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(fullSession.session.title)
-                                        .font(.body.weight(.medium))
-                                    Text("\(fullSession.blocks.count) blocks")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                } label: {
+                                    Text("Week \(week)")
+                                        .font(.subheadline.monospacedDigit().weight(isSelected ? .bold : .semibold))
+                                        .fontDesign(.rounded)
+                                        .foregroundStyle(isSelected ? Theme.TabAccent.programmes.onPrimary : .secondary)
+                                        .padding(.horizontal, Theme.Spacing.md)
+                                        .frame(minHeight: 36)
+                                        .background(
+                                            isSelected
+                                                ? AnyShapeStyle(Theme.TabAccent.programmes.gradient)
+                                                : AnyShapeStyle(Theme.Colors.surfaceElevated),
+                                            in: Capsule()
+                                        )
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
+                }
 
+                weekCard(week: clampedWeek, bundle: bundle)
+
+                if totalWeeks > 1 {
+                    HStack(spacing: Theme.Spacing.md) {
+                        Button {
+                            guard clampedWeek > 1 else { return }
+                            selectedWeek = clampedWeek - 1
+                        } label: {
+                            Label("Previous Week", systemImage: "chevron.left")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(clampedWeek > 1 ? .primary : .tertiary)
+                                .frame(maxWidth: .infinity, minHeight: Theme.Layout.minTapTarget)
+                                .background(Theme.Colors.surfaceElevated.opacity(clampedWeek > 1 ? 1 : 0.45), in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(clampedWeek <= 1)
+
+                        Button {
+                            guard clampedWeek < totalWeeks else { return }
+                            selectedWeek = clampedWeek + 1
+                        } label: {
+                            HStack(spacing: Theme.Spacing.xs) {
+                                Text("Next Week")
+                                Image(systemName: "chevron.right")
+                            }
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(clampedWeek < totalWeeks ? Theme.TabAccent.programmes.onPrimary : .secondary)
+                            .frame(maxWidth: .infinity, minHeight: Theme.Layout.minTapTarget)
+                            .background(
+                                clampedWeek < totalWeeks
+                                    ? AnyShapeStyle(Theme.TabAccent.programmes.gradient)
+                                    : AnyShapeStyle(Theme.Colors.surfaceElevated.opacity(0.45)),
+                                in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(clampedWeek >= totalWeeks)
+                    }
+                }
+            }
+            .frame(maxWidth: Theme.Layout.readableMaxWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, Theme.Spacing.lg)
+            .padding(.top, Theme.Spacing.md)
+            .padding(.bottom, Theme.Spacing.xxl)
+        }
+        .editorialAmbientBackground(accent: Theme.TabAccent.programmes)
+    }
+
+    @ViewBuilder
+    private func weekCard(week: Int, bundle: FullCycleTemplate) -> some View {
+        let weekSessions = bundle.sessions
+            .filter { $0.session.weekNumber == week }
+            .sorted { ($0.session.dayNumber ?? 0) < ($1.session.dayNumber ?? 0) }
+
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            Text("WEEK \(week)")
+                .font(.caption2.weight(.semibold))
+                .tracking(0.8)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, Theme.Spacing.xs)
+
+            VStack(spacing: 0) {
+                if weekSessions.isEmpty {
+                    Text("No sessions in Week \(week) yet.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Theme.Spacing.lg)
+                } else {
+                    ForEach(Array(weekSessions.enumerated()), id: \.element.session.id) { index, fullSession in
+                        NavigationLink {
+                            SessionTemplateEditorView(
+                                sessionId: fullSession.session.id,
+                                viewModel: viewModel,
+                                onSave: { updatedSession in
+                                    try await saveUpdatedSession(updatedSession)
+                                }
+                            )
+                        } label: {
+                            HStack(spacing: Theme.Spacing.md) {
+                                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                                    Text(fullSession.session.title)
+                                        .font(.body.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                    Text("\(fullSession.blocks.count) blocks")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+
+                                Spacer()
+
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(.horizontal, Theme.Spacing.lg)
+                            .padding(.vertical, Theme.Spacing.md)
+                            .frame(minHeight: Theme.Layout.minTapTarget)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        if index < weekSessions.count - 1 {
+                            Rectangle()
+                                .fill(Theme.Colors.hairline)
+                                .frame(height: 0.5)
+                                .padding(.leading, Theme.Spacing.lg)
+                        }
+                    }
+                }
+
+                Rectangle()
+                    .fill(Theme.Colors.hairline)
+                    .frame(height: 0.5)
+
+                VStack(spacing: Theme.Spacing.sm) {
                     Button {
                         Task { await addDay(toWeek: week) }
                     } label: {
                         Label("Add Day to Week \(week)", systemImage: "plus.circle")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.Colors.accent)
+                            .frame(maxWidth: .infinity, minHeight: Theme.Layout.minTapTarget)
+                            .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
                     }
+                    .buttonStyle(.plain)
 
                     if !weekSessions.isEmpty && week < weeksCount {
                         Button {
                             Task { await duplicateWeek(from: week, to: week + 1) }
                         } label: {
                             Label("Duplicate Week \(week) → Week \(week + 1)", systemImage: "doc.on.doc")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.primary)
+                                .frame(maxWidth: .infinity, minHeight: Theme.Layout.minTapTarget)
+                                .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
                         }
+                        .buttonStyle(.plain)
                     }
-                } header: {
-                    Text("Week \(week)")
                 }
+                .padding(Theme.Spacing.md)
             }
+            .glassCard()
         }
     }
 
+    // MARK: - Actions (Preserved)
+
     private func reload() async {
+        let isInitialLoad = fullCycle == nil
         do {
             guard let loaded = try await viewModel.loadFullCycle(id: cycleId) else { return }
             fullCycle = loaded
@@ -153,8 +379,12 @@ public struct CycleTemplateEditorView: View {
             weeksCount = loaded.cycle.weeksCount
             daysPerWeek = loaded.cycle.daysPerWeek
             cycleNotes = loaded.cycle.notes ?? ""
+            if isInitialLoad {
+                isSettingsExpanded = loaded.sessions.isEmpty
+            }
             errorMessage = nil
         } catch {
+            if Task.isCancelled || error.isCancellation { return }
             errorMessage = error.localizedDescription
         }
     }
@@ -257,4 +487,60 @@ public struct CycleTemplateEditorView: View {
             errorMessage = error.localizedDescription
         }
     }
+}
+
+// MARK: - Previews
+
+@MainActor
+private struct CycleEditorPreviewHost: View {
+    @State private var container: AppContainer?
+    @State private var cycleId: UUID?
+    @State private var vm: ProgramsViewModel?
+
+    var body: some View {
+        NavigationStack {
+            if let container, let cycleId, let vm {
+                CycleTemplateEditorView(cycleId: cycleId, viewModel: vm)
+                    .environment(container)
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.Colors.surfaceBase)
+            }
+        }
+        .task {
+            let c = try! AppContainer.makeInMemory()
+            await c.bootstrap()
+            if let user = c.currentUser {
+                let programsVM = ProgramsViewModel(
+                    programRepository: c.programRepository,
+                    exerciseRepository: c.exerciseRepository,
+                    workoutRepository: c.workoutRepository,
+                    ownerUserId: user.id
+                )
+                if let data = try? TemplateJSONCodec.loadBundledGPPWeek1Data(),
+                   let cycle = try? await TemplateJSONCodec.importCycle(
+                       from: data,
+                       ownerUserId: user.id,
+                       exerciseRepo: c.exerciseRepository,
+                       programRepo: c.programRepository
+                   ) {
+                    cycleId = cycle.id
+                }
+                vm = programsVM
+            }
+            container = c
+        }
+    }
+}
+
+#Preview("Cycle Editor — Dark Mode") {
+    CycleEditorPreviewHost()
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Cycle Editor — Large Dynamic Type") {
+    CycleEditorPreviewHost()
+        .preferredColorScheme(.dark)
+        .dynamicTypeSize(.accessibility1)
 }

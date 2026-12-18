@@ -39,18 +39,21 @@ public struct LiveVBTCameraView: View {
             VStack(spacing: 16) {
                 topStatusBar
                 Spacer()
-                velocityReadout
+                if let count = viewModel.countdownRemaining {
+                    Text("\(count)")
+                        .font(.system(size: 120, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 44)
+                        .padding(.vertical, 20)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28))
+                        .shadow(radius: 12)
+                } else {
+                    velocityReadout
+                }
                 Spacer()
                 bottomControls
             }
             .padding()
-
-            if let count = viewModel.countdownRemaining {
-                Text("\(count)")
-                    .font(.system(size: 120, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
-                    .shadow(radius: 12)
-            }
 
             if viewModel.isRefining {
                 ProgressView("Refining full-rate velocity…")
@@ -97,22 +100,14 @@ public struct LiveVBTCameraView: View {
             }
 
             HStack(spacing: 8) {
-                Label("LOCKED", systemImage: "circle.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.green)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.ultraThinMaterial, in: Capsule())
+                StatusBadge(title: "LOCKED", systemImage: "circle.fill", tone: .positive, useMaterial: true)
 
-                Label(
-                    viewModel.stabilityState.isLevel ? "Level ✓" : String(format: "%.1f°", viewModel.stabilityState.tiltDegrees),
-                    systemImage: viewModel.stabilityState.isLevel ? "level" : "exclamationmark.triangle"
+                StatusBadge(
+                    title: viewModel.stabilityState.isLevel ? "Level ✓" : String(format: "%.1f°", viewModel.stabilityState.tiltDegrees),
+                    systemImage: viewModel.stabilityState.isLevel ? "level" : "exclamationmark.triangle",
+                    tone: viewModel.stabilityState.isLevel ? .positive : .warning,
+                    useMaterial: true
                 )
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(viewModel.stabilityState.isLevel ? .green : .yellow)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(.ultraThinMaterial, in: Capsule())
 
                 Picker("FPS", selection: $viewModel.targetFPS) {
                     Text("60 fps").tag(60)

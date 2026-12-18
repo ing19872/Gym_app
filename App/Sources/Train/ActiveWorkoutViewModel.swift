@@ -217,6 +217,27 @@ public final class ActiveWorkoutViewModel {
         }
     }
 
+    /// Copies Set 1's weight and unit into every remaining set of `(blockLabel, exerciseId)` and persists them.
+    public func fillRemainingSetsWithFirstSetWeight(blockLabel: String, exerciseId: UUID) async throws {
+        let matching = loggedSets
+            .filter { $0.blockLabel == blockLabel && $0.exerciseId == exerciseId }
+            .sorted { $0.setNumber < $1.setNumber }
+        guard matching.count > 1,
+              let first = matching.first,
+              let weight = first.weightValue,
+              weight.isFinite,
+              weight > 0 else {
+            return
+        }
+
+        for target in matching.dropFirst() {
+            await updateSet(id: target.id) {
+                $0.weightValue = weight
+                $0.weightUnit = first.weightUnit
+            }
+        }
+    }
+
     public func skipExercise(blockLabel: String, exerciseId: UUID, reason: String) async throws {
         let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalReason = trimmed.isEmpty ? "Skipped" : trimmed
@@ -341,7 +362,12 @@ public final class ActiveWorkoutViewModel {
         }
         guard !parts.isEmpty else { return nil }
 
-        let runLabel = cycleRun.flatMap { $0.runNumber > 1 ? "Prev (C\($0.runNumber - 1))" : "Prev" } ?? "Prev"
+        let runLabel: String
+        if let run = cycleRun, run.runNumber > 1 {
+            runLabel = "Prev (C\(run.runNumber - 1))"
+        } else {
+            runLabel = "Prev"
+        }
         return "\(runLabel): \(parts.joined(separator: " "))"
     }
 

@@ -72,6 +72,7 @@ public struct ExerciseProgressView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
+        .hidesFloatingTabBar()
         .task { await load() }
     }
 
@@ -84,11 +85,11 @@ public struct ExerciseProgressView: View {
                 .font(.headline)
                 .padding(.horizontal)
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                PRMetricCard(title: "Heaviest Load", value: formatMetric(prs.heaviestLoadDisplay, unit: unit))
-                PRMetricCard(title: "Est. 1RM", value: formatMetric(prs.bestEstimated1RMDisplay, unit: unit))
-                PRMetricCard(title: "Best 2RM", value: formatMetric(prs.best2RMDisplay, unit: unit))
-                PRMetricCard(title: "Best 5RM", value: formatMetric(prs.best5RMDisplay, unit: unit))
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                MetricCard(title: "Heaviest Load", value: formatMetric(prs.heaviestLoadDisplay, unit: unit))
+                MetricCard(title: "Est. 1RM", value: formatMetric(prs.bestEstimated1RMDisplay, unit: unit))
+                MetricCard(title: "Best 2RM", value: formatMetric(prs.best2RMDisplay, unit: unit))
+                MetricCard(title: "Best 5RM", value: formatMetric(prs.best5RMDisplay, unit: unit))
             }
             .padding(.horizontal)
         }
@@ -184,12 +185,7 @@ public struct ExerciseProgressView: View {
                     .foregroundStyle(.secondary)
             } else {
                 if let banner = velocityDeltaBanner {
-                    Text(banner)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.green)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.green.opacity(0.14), in: Capsule())
+                    StatusBadge(title: banner, systemImage: "arrow.up.right", tone: .positive)
                 }
 
                 Chart(bandFilteredVelocityPoints) { point in
@@ -252,6 +248,7 @@ public struct ExerciseProgressView: View {
             asymmetryPoints = try await loadedAsym
             errorMessage = nil
         } catch {
+            if Task.isCancelled || error.isCancellation { return }
             errorMessage = error.localizedDescription
         }
     }
@@ -259,24 +256,5 @@ public struct ExerciseProgressView: View {
     private func formatMetric(_ value: Double?, unit: String) -> String {
         guard let value, value > 0 else { return "—" }
         return String(format: "%.1f %@", value, unit)
-    }
-}
-
-private struct PRMetricCard: View {
-    let title: String
-    let value: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.title3.monospacedDigit().weight(.bold))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }

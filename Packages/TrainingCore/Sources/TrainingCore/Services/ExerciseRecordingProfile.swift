@@ -63,6 +63,18 @@ public struct ExerciseRecordingProfile: Equatable, Hashable, Sendable {
         )
     }
 
+    /// Returns `true` only when the exercise physically uses a plyo/squat box (or already has a logged height),
+    /// excluding floor mobility drills such as "Hand-Supported Shin Box Switch".
+    public static func supportsBoxHeight(exercise: Exercise, set: LoggedSet? = nil) -> Bool {
+        if set?.heightValue != nil {
+            return true
+        }
+        if exercise.category == .mobility || exercise.name.localizedCaseInsensitiveContains("shin box") {
+            return false
+        }
+        return exercise.name.localizedCaseInsensitiveContains("box")
+    }
+
     private static func resolveShowsWeight(
         exercise: Exercise,
         set: LoggedSet,
