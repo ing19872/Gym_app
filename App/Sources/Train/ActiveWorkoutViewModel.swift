@@ -54,6 +54,7 @@ public final class ActiveWorkoutViewModel {
     public private(set) var previousSetsByExercise: [UUID: [LoggedSet]] = [:]
     public private(set) var vbtRecordingsBySetId: [UUID: [VBTSetRecording]] = [:]
     public private(set) var skippedReasonsBySlot: [ExerciseSlotKey: String] = [:]
+    public private(set) var displayUnitBySlot: [ExerciseSlotKey: WeightUnit] = [:]
     public private(set) var isFinished: Bool = false
     public var errorMessage: String?
 
@@ -135,6 +136,7 @@ public final class ActiveWorkoutViewModel {
         self.previousSetsByExercise = [:]
         self.vbtRecordingsBySetId = [:]
         self.skippedReasonsBySlot = [:]
+        self.displayUnitBySlot = [:]
         self.isFinished = false
 
         if let template {
@@ -336,7 +338,27 @@ public final class ActiveWorkoutViewModel {
         self.isFinished = true
     }
 
-    public func previousReferenceText(for set: LoggedSet) -> String? {
+    public func displayUnit(for slot: ExerciseSlotKey, defaultUnit: WeightUnit) -> WeightUnit {
+        displayUnitBySlot[slot] ?? defaultUnit
+    }
+
+    public func setDisplayUnit(_ unit: WeightUnit, for slot: ExerciseSlotKey) {
+        displayUnitBySlot[slot] = unit
+    }
+
+    /// Returns the weight converted to `displayUnit` without mutating the underlying `LoggedSet`, preventing rounding drift.
+    public func displayWeight(for set: LoggedSet, displayUnit: WeightUnit) -> Double? {
+        guard let weight = set.weightValue else { return nil }
+        if set.weightUnit == displayUnit {
+            return weight
+        }
+        return WeightMath.fromKilograms(
+            WeightMath.toKilograms(weight, unit: set.weightUnit),
+            to: displayUnit
+        )
+    }
+
+    public func previousReferenceText(for set: LoggedSet, displayUnit: WeightUnit? = nil) -> String? {
         guard let prevSets = previousSetsByExercise[set.exerciseId], !prevSets.isEmpty else {
             return nil
         }
@@ -348,8 +370,15 @@ public final class ActiveWorkoutViewModel {
             parts.append("\(formatNumber(h)) \(hu.rawValue)")
         }
         if let w = ref.weightValue {
+            let targetUnit = displayUnit ?? ref.weightUnit
+            let displayedWeight: Double
+            if ref.weightUnit == targetUnit {
+                displayedWeight = w
+            } else {
+                displayedWeight = WeightMath.fromKilograms(WeightMath.toKilograms(w, unit: ref.weightUnit), to: targetUnit)
+            }
             let suffix = ref.isPerHand ? "/hand" : ""
-            parts.append("\(formatNumber(w)) \(ref.weightUnit.rawValue)\(suffix)")
+            parts.append("\(formatNumber(displayedWeight)) \(targetUnit.rawValue)\(suffix)")
         }
         if let r = ref.repsCompleted {
             let scope = ref.repsScope == .each ? " each" : ""

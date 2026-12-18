@@ -168,3 +168,139 @@ import TrainingCore
     let rowSet1 = try #require(vm.loggedSets.first { $0.exerciseId == row.id })
     #expect(rowSet1.weightValue == nil)
 }
+
+@MainActor
+@Test func previousReferenceTextConvertsBetweenUnitsWithoutDrift() async throws {
+    let container = try AppContainer.makeInMemory()
+    await container.bootstrap()
+
+    let user = try #require(container.currentUser)
+    let squat = try #require(try await container.exerciseRepository.findByName("Barbell Back Squat"))
+
+    let cycle = CycleTemplate(ownerUserId: user.id, name: "Unit Toggle Cycle", weeksCount: 1, daysPerWeek: 1)
+    let day = SessionTemplate(ownerUserId: user.id, cycleTemplateId: cycle.id, weekNumber: 1, dayNumber: 1, title: "Day 1")
+    let blockA = BlockTemplate(sessionTemplateId: day.id, label: "A", orderIndex: 0, blockType: .straight)
+    let squatRx = ExercisePrescription(blockTemplateId: blockA.id, exerciseId: squat.id, orderIndex: 0)
+    let squatSet = SetPrescription(exercisePrescriptionId: squatRx.id, setNumber: 1, setRole: .working, targetReps: 5)
+    let fullDay = FullSessionTemplate(
+        session: day,
+        blocks: [
+            BlockWithExercises(
+                block: blockA,
+                exercises: [ExercisePrescriptionBundle(prescription: squatRx, exercise: squat, sets: [squatSet])]
+            )
+        ]
+    )
+    try await container.programRepository.saveCycleTemplate(FullCycleTemplate(cycle: cycle, sessions: [fullDay]))
+
+    let run1 = try await container.workoutRepository.startCycleRun(cycleTemplateId: cycle.id, ownerUserId: user.id)
+    let vm1 = ActiveWorkoutViewModel(
+        workoutRepository: container.workoutRepository,
+        exerciseRepository: container.exerciseRepository,
+        vbtRecordingRepository: container.vbtRecordingRepository
+    )
+    try await vm1.startSession(from: fullDay, cycleRun: run1, ownerUserId: user.id, defaultUnit: .kg)
+    let s1 = try #require(vm1.loggedSets.first)
+    await vm1.updateSet(id: s1.id) {
+        $0.weightValue = 100.0
+        $0.weightUnit = .kg
+        $0.repsCompleted = 5
+    }
+    try await vm1.toggleSetCompleted(setId: s1.id)
+    try await vm1.finishWorkout()
+
+    let run2 = try await container.workoutRepository.startCycleRun(cycleTemplateId: cycle.id, ownerUserId: user.id)
+    let vm2 = ActiveWorkoutViewModel(
+        workoutRepository: container.workoutRepository,
+        exerciseRepository: container.exerciseRepository,
+        vbtRecordingRepository: container.vbtRecordingRepository
+    )
+    try await vm2.startSession(from: fullDay, cycleRun: run2, ownerUserId: user.id, defaultUnit: .kg)
+    let s2 = try #require(vm2.loggedSets.first)
+
+    let inKg = vm2.previousReferenceText(for: s2, displayUnit: .kg)
+    let inLb = vm2.previousReferenceText(for: s2, displayUnit: .lb)
+    let backToKg = vm2.previousReferenceText(for: s2, displayUnit: .kg)
+
+    #expect(inKg?.contains("100 kg") == true)
+    #expect(inLb?.contains("220.5 lb") == true)
+    #expect(backToKg == inKg)
+}
+
+@MainActor
+@Test func perExerciseUnitToggleIsolatesExercisesInSameBlockWithoutDrift() async throws {
+    let container = try AppContainer.makeInMemory()
+    await container.bootstrap()
+
+    let user = try #require(container.currentUser)
+    let squat = try #require(try await container.exerciseRepository.findByName("Barbell Back Squat"))
+    let row = try #require(try await container.exerciseRepository.findByName("Machine Chest-Supported Row"))
+
+    let cycle = CycleTemplate(ownerUserId: user.id, name: "Per-Exercise Unit Test", weeksCount: 1, daysPerWeek: 1)
+    let day = SessionTemplate(ownerUserId: user.id, cycleTemplateId: cycle.id, weekNumber: 1, dayNumber: 1, title: "Day 1")
+    let blockA = BlockTemplate(sessionTemplateId: day.id, label: "A", orderIndex: 0, blockType: .superset)
+    let squatRx = ExercisePrescription(blockTemplateId: blockA.id, exerciseId: squat.id, orderIndex: 0)
+    let rowRx = ExercisePrescription(blockTemplateId: blockA.id, exerciseId: row.id, orderIndex: 1)
+    let squatSetRx = SetPrescription(exercisePrescriptionId: squatRx.id, setNumber: 1, setRole: .working, targetReps: 5)
+    let rowSetRx = SetPrescription(exercisePrescriptionId: rowRx.id, setNumber: 1, setRole: .working, targetReps: 10)
+    let fullDay = FullSessionTemplate(
+        session: day,
+        blocks: [
+            BlockWithExercises(
+                block: blockA,
+                exercises: [
+                    ExercisePrescriptionBundle(prescription: squatRx, exercise: squat, sets: [squatSetRx]),
+                    ExercisePrescriptionBundle(prescription: rowRx, exercise: row, sets: [rowSetRx])
+                ]
+            )
+        ]
+    )
+    try await container.programRepository.saveCycleTemplate(FullCycleTemplate(cycle: cycle, sessions: [fullDay]))
+
+    let vm = ActiveWorkoutViewModel(
+        workoutRepository: container.workoutRepository,
+        exerciseRepository: container.exerciseRepository,
+        vbtRecordingRepository: container.vbtRecordingRepository
+    )
+    try await vm.startSession(from: fullDay, cycleRun: nil, ownerUserId: user.id, defaultUnit: .lb)
+
+    let squatSlot = ExerciseSlotKey(blockLabel: "A", exerciseId: squat.id)
+    let rowSlot = ExerciseSlotKey(blockLabel: "A", exerciseId: row.id)
+
+    let squatSet = try #require(vm.loggedSets.first { $0.exerciseId == squat.id })
+    let rowSet = try #require(vm.loggedSets.first { $0.exerciseId == row.id })
+
+    await vm.updateSet(id: squatSet.id) {
+        $0.weightValue = 100.0
+        $0.weightUnit = .kg
+    }
+    await vm.updateSet(id: rowSet.id) {
+        $0.weightValue = 135.0
+        $0.weightUnit = .lb
+    }
+
+    let latestSquat = try #require(vm.loggedSets.first { $0.id == squatSet.id })
+    let latestRow = try #require(vm.loggedSets.first { $0.id == rowSet.id })
+
+    vm.setDisplayUnit(.kg, for: squatSlot)
+    #expect(vm.displayUnit(for: squatSlot, defaultUnit: .lb) == .kg)
+    #expect(vm.displayUnit(for: rowSlot, defaultUnit: .lb) == .lb)
+
+    // Repeatedly toggle Squat between kg and lb: zero rounding drift and Row stays unaffected.
+    for _ in 0..<25 {
+        vm.setDisplayUnit(.lb, for: squatSlot)
+        let lbVal = try #require(vm.displayWeight(for: latestSquat, displayUnit: .lb))
+        #expect(abs(lbVal - 220.46226218) < 0.001)
+        #expect(vm.displayUnit(for: rowSlot, defaultUnit: .lb) == .lb)
+        #expect(vm.displayWeight(for: latestRow, displayUnit: .lb) == 135.0)
+
+        vm.setDisplayUnit(.kg, for: squatSlot)
+        let kgVal = try #require(vm.displayWeight(for: latestSquat, displayUnit: .kg))
+        #expect(kgVal == 100.0)
+    }
+
+    // Stored canonical set values remain untouched.
+    let persistedSquat = try #require(vm.loggedSets.first { $0.id == squatSet.id })
+    #expect(persistedSquat.weightValue == 100.0)
+    #expect(persistedSquat.weightUnit == .kg)
+}

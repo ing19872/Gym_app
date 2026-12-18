@@ -2,7 +2,7 @@ import Persistence
 import SwiftUI
 import TrainingCore
 #if canImport(UserNotifications)
-import UserNotifications
+@preconcurrency import UserNotifications
 #endif
 
 private enum KeypadField: Hashable {
@@ -22,6 +22,13 @@ private struct KeypadTarget: Identifiable {
     let initialValue: Double?
     let quickStep: Double
     let unitSuffix: String?
+    let weightUnit: WeightUnit
+}
+
+private struct ExerciseHistoryTarget: Identifiable {
+    let id = UUID()
+    let exercise: Exercise
+    let displayUnit: WeightUnit
 }
 
 private struct TimerCompletionToast: Equatable {
@@ -43,7 +50,7 @@ public struct ActiveWorkoutView: View {
     @State private var isShowingExercisePicker = false
     @State private var skipTarget: ActiveExerciseGroup?
     @State private var vbtTarget: (set: LoggedSet, exercise: Exercise)?
-    @State private var historyExercise: Exercise?
+    @State private var historyTarget: ExerciseHistoryTarget?
     @State private var completedSummary: SessionSummaryData?
     @State private var keypadTarget: KeypadTarget?
     @State private var heightEnabledSlots: Set<ExerciseSlotKey> = []
@@ -60,6 +67,10 @@ public struct ActiveWorkoutView: View {
     @State private var activeTimerRunId: UUID = UUID()
     @State private var hapticCounter: Int = 0
     @State private var completionHapticCounter: Int = 0
+
+    private var defaultWeightUnit: WeightUnit {
+        container.currentUser?.preferredWeightUnit ?? .lb
+    }
 
     public init(sessionTemplate: FullSessionTemplate?, cycleRun: CycleRun?) {
         self.sessionTemplate = sessionTemplate
@@ -222,7 +233,7 @@ public struct ActiveWorkoutView: View {
         .sheet(isPresented: $isShowingExercisePicker) {
             NavigationStack {
                 ExerciseLibraryView { exercise in
-                    let unit = container.currentUser?.preferredWeightUnit ?? .lb
+                    let unit = defaultWeightUnit
                     Task {
                         do {
                             try await vm.addExercise(exercise, defaultUnit: unit)
@@ -264,10 +275,10 @@ public struct ActiveWorkoutView: View {
                 }
             }
         }
-        .sheet(item: $historyExercise) { exercise in
+        .sheet(item: $historyTarget) { target in
             ExerciseHistorySheet(
-                exercise: exercise,
-                displayUnit: container.currentUser?.preferredWeightUnit ?? .lb
+                exercise: target.exercise,
+                displayUnit: target.displayUnit
             )
             .environment(container)
         }
@@ -287,12 +298,13 @@ public struct ActiveWorkoutView: View {
                 quickStep: target.quickStep,
                 unitSuffix: target.unitSuffix
             ) { newValue in
-                let defaultHeightUnit: LengthUnit = (container.currentUser?.preferredWeightUnit == .kg) ? .centimetres : .inches
+                let defaultHeightUnit: LengthUnit = (target.weightUnit == .kg) ? .centimetres : .inches
                 Task {
                     await vm.updateSet(id: target.setId) { set in
                         switch target.field {
                         case .weight:
                             set.weightValue = newValue
+                            set.weightUnit = target.weightUnit
                         case .reps:
                             set.repsCompleted = newValue.map { Int($0.rounded()) }
                         case .rpe:
@@ -549,7 +561,7 @@ public struct ActiveWorkoutView: View {
                 TimerNotificationScheduler.cancel()
                 completionHapticCounter += 1
 
-                let unit = container.currentUser?.preferredWeightUnit ?? .lb
+                let unit = defaultWeightUnit
                 let elapsed = max(0, Int(finishedAt.timeIntervalSince(sessionStartDate)))
                 let completedSets = vm.loggedSets.filter(\.isCompleted)
                 let volumeKg = RunComparisonEngine.sessionVolumeKg(sets: completedSets)
@@ -591,13 +603,18 @@ public struct ActiveWorkoutView: View {
     }
 
     private func exerciseHighlightText(sets: [LoggedSet], defaultUnit: WeightUnit) -> String {
-        if let topWeighted = sets.filter({ ($0.weightValue ?? 0) > 0 }).max(by: { ($0.weightValue ?? 0) < ($1.weightValue ?? 0) }),
+        if let topWeighted = sets.filter({ ($0.weightValue ?? 0) > 0 }).max(by: {
+            WeightMath.toKilograms($0.weightValue ?? 0, unit: $0.weightUnit) < WeightMath.toKilograms($1.weightValue ?? 0, unit: $1.weightUnit)
+        }),
            let weight = topWeighted.weightValue {
-            let formattedWeight = weight.formatted(.number.precision(.fractionLength(0...2)))
+            let displayVal = topWeighted.weightUnit == defaultUnit
+                ? weight
+                : WeightMath.fromKilograms(WeightMath.toKilograms(weight, unit: topWeighted.weightUnit), to: defaultUnit)
+            let formattedWeight = displayVal.formatted(.number.precision(.fractionLength(0...(topWeighted.weightUnit == defaultUnit ? 2 : 1))))
             if let reps = topWeighted.repsCompleted {
-                return "Top: \(formattedWeight) \(topWeighted.weightUnit.rawValue) × \(reps)"
+                return "Top: \(formattedWeight) \(defaultUnit.rawValue) × \(reps)"
             }
-            return "Top: \(formattedWeight) \(topWeighted.weightUnit.rawValue)"
+            return "Top: \(formattedWeight) \(defaultUnit.rawValue)"
         }
         if let maxDuration = sets.compactMap(\.durationSeconds).max() {
             return "Best: \(formatTimer(maxDuration))"
@@ -676,6 +693,7 @@ public struct ActiveWorkoutView: View {
         let sharedNonWorkingRole: SetRole? = (uniqueRoles.count == 1 && uniqueRoles.first != .working) ? uniqueRoles.first : nil
         let hasMixedRoles = uniqueRoles.count > 1
         let allEachSide = !group.sets.isEmpty && group.sets.allSatisfy { $0.repsScope == .each }
+        let exerciseUnit = vm.displayUnit(for: group.id, defaultUnit: defaultWeightUnit)
 
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
             // Exercise Title, Sleek Video & Speed CTAs + Options Menu
@@ -728,7 +746,7 @@ public struct ActiveWorkoutView: View {
                         Label("Skip Exercise with Reason…", systemImage: "forward.end")
                     }
                     Button {
-                        let unit = container.currentUser?.preferredWeightUnit ?? .lb
+                        let unit = exerciseUnit
                         Task {
                             do {
                                 try await vm.addSet(blockLabel: group.blockLabel, exerciseId: group.exercise.id, defaultUnit: unit)
@@ -776,26 +794,32 @@ public struct ActiveWorkoutView: View {
                 .accessibilityLabel("Exercise options")
             }
 
-            // Single-line horizontal metadata pills
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Theme.Spacing.xs + 2) {
-                    headerMetadataPill(group.exercise.equipmentType.displayName, systemImage: "dumbbell.fill")
+            // Single-line horizontal metadata pills + per-exercise lb | kg toggle
+            HStack(spacing: Theme.Spacing.sm) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Theme.Spacing.xs + 2) {
+                        headerMetadataPill(group.exercise.equipmentType.displayName, systemImage: "dumbbell.fill")
 
-                    if let tempo = group.prescription?.tempo, !tempo.isEmpty {
-                        headerMetadataPill("Tempo \(tempo)", systemImage: "metronome.fill", monospaced: true)
-                    }
+                        if let tempo = group.prescription?.tempo, !tempo.isEmpty {
+                            headerMetadataPill("Tempo \(tempo)", systemImage: "metronome.fill", monospaced: true)
+                        }
 
-                    if let sharedRole = sharedNonWorkingRole {
-                        headerMetadataPill(roleDisplayName(sharedRole), systemImage: "flame.fill")
-                    }
+                        if let sharedRole = sharedNonWorkingRole {
+                            headerMetadataPill(roleDisplayName(sharedRole), systemImage: "flame.fill")
+                        }
 
-                    if allEachSide {
-                        headerMetadataPill("Each side", systemImage: "arrow.left.and.right")
-                    }
+                        if allEachSide {
+                            headerMetadataPill("Each side", systemImage: "arrow.left.and.right")
+                        }
 
-                    if group.sets.contains(where: \.isPerHand) {
-                        headerMetadataPill("2-DB", systemImage: "dumbbell.fill")
+                        if group.sets.contains(where: \.isPerHand) {
+                            headerMetadataPill("2-DB", systemImage: "dumbbell.fill")
+                        }
                     }
+                }
+
+                if effectiveShowsWeight {
+                    weightUnitToggle(for: group.id, currentUnit: exerciseUnit, vm: vm)
                 }
             }
 
@@ -818,8 +842,9 @@ public struct ActiveWorkoutView: View {
 
             // Fill Set 1 Weight Pill
             if group.sets.count > 1 && effectiveShowsWeight && skippedReason == nil {
-                let firstWeight = firstSet?.weightValue
-                let hasValidFirstWeight = (firstWeight ?? 0) > 0
+                let firstDisplayWeight = firstSet.flatMap { vm.displayWeight(for: $0, displayUnit: exerciseUnit) }
+                let firstFormattedWeight = firstSet.flatMap { formattedDisplayWeight(for: $0, in: exerciseUnit, vm: vm) }
+                let hasValidFirstWeight = (firstDisplayWeight ?? 0) > 0
                 Button {
                     Task {
                         do {
@@ -832,9 +857,10 @@ public struct ActiveWorkoutView: View {
                         }
                     }
                 } label: {
-                    if let w = firstWeight, w > 0, let unit = firstSet?.weightUnit.rawValue {
-                        Label("Fill \(w.formatted(.number.precision(.fractionLength(0...2)))) \(unit) to All", systemImage: "arrow.down.to.line")
+                    if let formatted = firstFormattedWeight, hasValidFirstWeight {
+                        Label("Fill \(formatted) \(exerciseUnit.rawValue) to All", systemImage: "arrow.down.to.line")
                             .font(.caption.monospacedDigit().weight(.semibold))
+                            .contentTransition(.numericText())
                     } else {
                         Label("Fill Set 1 Weight", systemImage: "arrow.down.to.line")
                             .font(.caption.weight(.semibold))
@@ -859,6 +885,7 @@ public struct ActiveWorkoutView: View {
                 if !group.sets.isEmpty {
                     columnHeaderStrip(
                         showsWeight: uniformProfile.showsWeight,
+                        weightUnit: exerciseUnit,
                         showsDurationTimer: uniformProfile.showsDurationTimer,
                         showsReps: uniformProfile.showsReps,
                         showsRPE: uniformProfile.showsRPE,
@@ -873,6 +900,7 @@ public struct ActiveWorkoutView: View {
                             exerciseName: group.exercise.name,
                             rx: group.setPrescriptions[set.setNumber],
                             profile: uniformProfile,
+                            displayUnit: exerciseUnit,
                             showsMixedRoleBadge: hasMixedRoles,
                             vm: vm
                         )
@@ -886,7 +914,7 @@ public struct ActiveWorkoutView: View {
                     }
                 }
 
-                exerciseFooterActions(group: group, sampleProfile: uniformProfile, vm: vm)
+                exerciseFooterActions(group: group, sampleProfile: uniformProfile, displayUnit: exerciseUnit, vm: vm)
             }
         }
     }
@@ -895,6 +923,7 @@ public struct ActiveWorkoutView: View {
     private func exerciseFooterActions(
         group: ActiveExerciseGroup,
         sampleProfile: ExerciseRecordingProfile?,
+        displayUnit: WeightUnit,
         vm: ActiveWorkoutViewModel
     ) -> some View {
         let isTimed = sampleProfile?.showsDurationTimer == true
@@ -902,7 +931,7 @@ public struct ActiveWorkoutView: View {
         let activeSet = group.sets.first(where: { !$0.isCompleted }) ?? group.sets.first
         let activeRx = activeSet.flatMap { group.setPrescriptions[$0.setNumber] }
         let holdSeconds = activeSet.map { targetDurationSeconds(for: $0, rx: activeRx) } ?? 30
-        let latestPrevSummary = activeSet.flatMap { vm.previousReferenceText(for: $0) }
+        let latestPrevSummary = activeSet.flatMap { vm.previousReferenceText(for: $0, displayUnit: displayUnit) }
 
         VStack(spacing: Theme.Spacing.sm) {
             if isTimed || restSeconds != nil {
@@ -956,7 +985,7 @@ public struct ActiveWorkoutView: View {
             }
 
             Button {
-                historyExercise = group.exercise
+                historyTarget = ExerciseHistoryTarget(exercise: group.exercise, displayUnit: displayUnit)
             } label: {
                 HStack(spacing: Theme.Spacing.sm) {
                     Image(systemName: "clock.arrow.circlepath")
@@ -1016,6 +1045,7 @@ public struct ActiveWorkoutView: View {
 
     private func columnHeaderStrip(
         showsWeight: Bool,
+        weightUnit: WeightUnit,
         showsDurationTimer: Bool,
         showsReps: Bool,
         showsRPE: Bool,
@@ -1026,8 +1056,9 @@ public struct ActiveWorkoutView: View {
                 .frame(width: 44, alignment: .center)
 
             if showsWeight {
-                Label("WEIGHT", systemImage: "scalemass")
-                    .labelStyle(.titleOnly)
+                Text("WEIGHT (\(weightUnit.rawValue.uppercased()))")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .center)
             }
             if showsDurationTimer {
@@ -1067,6 +1098,7 @@ public struct ActiveWorkoutView: View {
         exerciseName: String,
         rx: SetPrescription?,
         profile: ExerciseRecordingProfile,
+        displayUnit: WeightUnit,
         showsMixedRoleBadge: Bool,
         vm: ActiveWorkoutViewModel
     ) -> some View {
@@ -1092,8 +1124,11 @@ public struct ActiveWorkoutView: View {
 
                 // WEIGHT keypad button well
                 if profile.showsWeight {
-                    let placeholder = set.weightUnit.rawValue
-                    let display = set.weightValue.map { $0.formatted(.number.precision(.fractionLength(0...2))) }
+                    let placeholder = displayUnit.rawValue
+                    let display = formattedDisplayWeight(for: set, in: displayUnit, vm: vm)
+                    let keypadInitial = vm.displayWeight(for: set, displayUnit: displayUnit).map { val in
+                        set.weightUnit == displayUnit ? val : (val * 10).rounded() / 10
+                    }
 
                     Button {
                         keypadTarget = KeypadTarget(
@@ -1102,15 +1137,17 @@ public struct ActiveWorkoutView: View {
                             title: "Weight",
                             subtitle: "\(exerciseName) · Set \(set.setNumber)",
                             allowsDecimal: true,
-                            initialValue: set.weightValue,
-                            quickStep: 5,
-                            unitSuffix: set.weightUnit.rawValue
+                            initialValue: keypadInitial,
+                            quickStep: displayUnit == .kg ? 2.5 : 5,
+                            unitSuffix: displayUnit.rawValue,
+                            weightUnit: displayUnit
                         )
                     } label: {
                         Text(display ?? placeholder)
                             .font(Theme.Typography.numericInput)
                             .fontDesign(.rounded)
                             .foregroundStyle(display == nil ? .tertiary : .primary)
+                            .contentTransition(.numericText())
                             .frame(maxWidth: .infinity)
                             .frame(height: 46)
                             .background(wellBackground, in: RoundedRectangle(cornerRadius: 10))
@@ -1176,7 +1213,8 @@ public struct ActiveWorkoutView: View {
                             allowsDecimal: false,
                             initialValue: set.repsCompleted.map(Double.init) ?? rx?.targetReps.map(Double.init),
                             quickStep: 1,
-                            unitSuffix: "reps"
+                            unitSuffix: "reps",
+                            weightUnit: displayUnit
                         )
                     } label: {
                         Text(display ?? placeholder)
@@ -1205,7 +1243,8 @@ public struct ActiveWorkoutView: View {
                             allowsDecimal: true,
                             initialValue: set.rpeActual ?? rx?.targetRpe,
                             quickStep: 0.5,
-                            unitSuffix: "RPE"
+                            unitSuffix: "RPE",
+                            weightUnit: displayUnit
                         )
                     } label: {
                         Text(display ?? placeholder)
@@ -1222,7 +1261,7 @@ public struct ActiveWorkoutView: View {
 
                 // BOX height keypad button well
                 if profile.showsHeight {
-                    let defaultHeightUnit: LengthUnit = (container.currentUser?.preferredWeightUnit == .kg) ? .centimetres : .inches
+                    let defaultHeightUnit: LengthUnit = (displayUnit == .kg) ? .centimetres : .inches
                     let activeUnit = set.heightUnit ?? defaultHeightUnit
                     let display = set.heightValue.map { $0.formatted(.number.precision(.fractionLength(0...1))) }
 
@@ -1235,7 +1274,8 @@ public struct ActiveWorkoutView: View {
                             allowsDecimal: true,
                             initialValue: set.heightValue,
                             quickStep: 2,
-                            unitSuffix: activeUnit.rawValue
+                            unitSuffix: activeUnit.rawValue,
+                            weightUnit: displayUnit
                         )
                     } label: {
                         Text(display ?? activeUnit.rawValue)
@@ -1457,6 +1497,55 @@ public struct ActiveWorkoutView: View {
         .padding(.vertical, Theme.Spacing.md)
         .glassCard()
         .padding(.horizontal, Theme.Spacing.lg)
+    }
+
+    // MARK: - Per-Exercise Weight Unit Toggle & Zero-Drift Conversion
+
+    private func weightUnitToggle(for slot: ExerciseSlotKey, currentUnit: WeightUnit, vm: ActiveWorkoutViewModel) -> some View {
+        HStack(spacing: 2) {
+            ForEach([WeightUnit.lb, WeightUnit.kg], id: \.self) { unit in
+                let isSelected = currentUnit == unit
+                Button {
+                    guard currentUnit != unit else { return }
+                    hapticCounter += 1
+                    if reduceMotion {
+                        vm.setDisplayUnit(unit, for: slot)
+                    } else {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            vm.setDisplayUnit(unit, for: slot)
+                        }
+                    }
+                } label: {
+                    Text(unit.rawValue)
+                        .font(.caption.monospacedDigit().weight(isSelected ? .bold : .semibold))
+                        .fontDesign(.rounded)
+                        .foregroundStyle(isSelected ? .white : .secondary)
+                        .padding(.horizontal, Theme.Spacing.sm + 2)
+                        .frame(height: 28)
+                        .background(
+                            isSelected ? AnyShapeStyle(Theme.Colors.accentGradient) : AnyShapeStyle(Color.clear),
+                            in: Capsule()
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Weight unit \(unit.rawValue)")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Theme.Colors.surfaceElevated, in: Capsule())
+        .overlay(
+            Capsule()
+                .stroke(Theme.Colors.glassRim, lineWidth: 0.75)
+        )
+        .frame(minHeight: Theme.Layout.minTapTarget)
+        .contentShape(Rectangle())
+    }
+
+    private func formattedDisplayWeight(for set: LoggedSet, in displayUnit: WeightUnit, vm: ActiveWorkoutViewModel) -> String? {
+        guard let value = vm.displayWeight(for: set, displayUnit: displayUnit) else { return nil }
+        let maxDecimals = (set.weightUnit == displayUnit) ? 2 : 1
+        return value.formatted(.number.precision(.fractionLength(0...maxDecimals)))
     }
 
     // MARK: - Timer Helpers
@@ -2013,35 +2102,30 @@ private enum TimerNotificationScheduler {
 
     static func schedule(seconds: Int, title: String, body: String) {
         #if canImport(UserNotifications)
-        let center = UNUserNotificationCenter.current()
-        center.getNotificationSettings { settings in
-            let scheduleRequest = {
-                center.removePendingNotificationRequests(withIdentifiers: [identifier])
-                let content = UNMutableNotificationContent()
-                content.title = title
-                content.body = body
-                content.sound = .default
-
-                let trigger = UNTimeIntervalNotificationTrigger(
-                    timeInterval: TimeInterval(max(1, seconds)),
-                    repeats: false
-                )
-                let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
-                center.add(request)
-            }
-
+        let delay = TimeInterval(max(1, seconds))
+        Task { @MainActor in
+            let center = UNUserNotificationCenter.current()
+            let settings = await center.notificationSettings()
+            let canNotify: Bool
             switch settings.authorizationStatus {
             case .authorized, .provisional, .ephemeral:
-                scheduleRequest()
+                canNotify = true
             case .notDetermined:
-                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-                    if granted {
-                        scheduleRequest()
-                    }
-                }
+                canNotify = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
             default:
-                break
+                canNotify = false
             }
+            guard canNotify else { return }
+
+            center.removePendingNotificationRequests(withIdentifiers: [identifier])
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
+            let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+            try? await center.add(request)
         }
         #endif
     }
