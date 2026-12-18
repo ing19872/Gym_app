@@ -32,6 +32,8 @@ public struct CycleRunSummaryView: View {
     @State private var sessions: [WorkoutSessionDetail] = []
     @State private var exercisesById: [UUID: Exercise] = [:]
     @State private var velocityBySetId: [UUID: Double] = [:]
+    @State private var recordingsBySetId: [UUID: (recording: VBTSetRecording, reps: [VBTRep])] = [:]
+    @State private var replayReviewTarget: PostSetVBTReviewViewModel?
     @State private var priorBlockVolumeKgByLabel: [String: Double] = [:]
     @State private var selectedSessionId: UUID?
     @State private var expandedBlocks: Set<String> = []
@@ -193,6 +195,9 @@ public struct CycleRunSummaryView: View {
         .refreshable {
             guard !usesPreviewData else { return }
             await load()
+        }
+        .sheet(item: $replayReviewTarget) { reviewVM in
+            PostSetVBTReviewView(viewModel: reviewVM)
         }
     }
 
@@ -502,6 +507,26 @@ public struct CycleRunSummaryView: View {
                     .foregroundStyle(Theme.Colors.optimal)
             }
 
+            if let saved = recordingsBySetId[set.id],
+               saved.recording.videoLocalPath != nil || saved.recording.rawTrajectoryPath != nil {
+                Button {
+                    replayReviewTarget = PostSetVBTReviewViewModel(
+                        recording: saved.recording,
+                        reps: saved.reps,
+                        vbtRecordingRepository: container.vbtRecordingRepository,
+                        clipStorageManager: container.clipStorageManager
+                    )
+                } label: {
+                    Image(systemName: "play.circle.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.Colors.accent)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Replay set \(set.setNumber) recording")
+            }
+
             Image(systemName: set.isCompleted ? "checkmark.circle.fill" : "circle")
                 .font(.subheadline)
                 .foregroundStyle(set.isCompleted ? AnyShapeStyle(Theme.Colors.optimal) : AnyShapeStyle(.tertiary))
@@ -547,11 +572,15 @@ public struct CycleRunSummaryView: View {
             let fetchedExercises = try await loadedExercises
 
             var velMap: [UUID: Double] = [:]
+            var recMap: [UUID: (recording: VBTSetRecording, reps: [VBTRep])] = [:]
             for detail in fetchedSessions {
                 for set in detail.loggedSets where set.isCompleted {
                     let recordings = try await container.vbtRecordingRepository.fetchRecordings(for: set.id)
-                    if let mean = recordings.last?.recording.meanVelocityMps, mean > 0 {
-                        velMap[set.id] = mean
+                    if let latest = recordings.last {
+                        recMap[set.id] = (latest.recording, latest.reps)
+                        if let mean = latest.recording.meanVelocityMps, mean > 0 {
+                            velMap[set.id] = mean
+                        }
                     }
                 }
             }
@@ -574,6 +603,7 @@ public struct CycleRunSummaryView: View {
             sessions = fetchedSessions
             exercisesById = Dictionary(uniqueKeysWithValues: fetchedExercises.map { ($0.id, $0) })
             velocityBySetId = velMap
+            recordingsBySetId = recMap
             priorBlockVolumeKgByLabel = priorMap
             if expandedBlocks.isEmpty, let first = fetchedSessions.flatMap(\.loggedSets).map(\.blockLabel).sorted().first {
                 expandedBlocks.insert(first)

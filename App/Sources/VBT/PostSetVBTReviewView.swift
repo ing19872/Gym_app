@@ -9,6 +9,13 @@ public struct PostSetVBTReviewView: View {
     @State private var viewModel: PostSetVBTReviewViewModel
     @State private var player: AVPlayer?
     @State private var videoAspectSize: CGSize = CGSize(width: 9, height: 16)
+    @State private var isLoadingVideo: Bool = false
+    @State private var isPlaying: Bool = false
+    @State private var isScrubbing: Bool = false
+    @State private var currentTimeSec: Double = 0
+    @State private var durationSec: Double = 0
+    @State private var timeObserverToken: Any?
+    @State private var endObserverToken: NSObjectProtocol?
     @State private var touchdownSec: Double?
     @State private var takeoffSec: Double?
     @State private var landingSec: Double?
@@ -34,6 +41,10 @@ public struct PostSetVBTReviewView: View {
 
                     mediaOrBarPathCanvas
 
+                    if player != nil && durationSec > 0 {
+                        playbackControlsCard
+                    }
+
                     Picker("Analysis Mode", selection: $viewModel.trackingMode) {
                         Text("Velocity").tag(JumpTrackingMode.velocity)
                         Text("Jump Height").tag(JumpTrackingMode.jumpHeight)
@@ -43,7 +54,14 @@ public struct PostSetVBTReviewView: View {
                     if viewModel.trackingMode == .jumpHeight {
                         jumpSummaryGrid
                         jumpTimestampCard
-                    } else {
+                    } else if isLoadingVideo {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(Color(.secondarySystemBackground))
+                    ProgressView("Preparing video…")
+                }
+                .frame(height: 360)
+            } else {
                         summaryGrid
                         recalibrationRow
                     }
@@ -77,18 +95,12 @@ public struct PostSetVBTReviewView: View {
                 }
             }
             .task {
-                if let url = viewModel.videoURL {
-                    if player == nil {
-                        player = AVPlayer(url: url)
-                    }
-                    if let resolved = await resolveVideoAspectSize(url: url) {
-                        videoAspectSize = resolved
-                    }
+                if let url = viewModel.videoURL, player == nil {
+                    await preparePlayer(url: url)
                 }
             }
             .onDisappear {
-                player?.pause()
-                player = nil
+                tearDownPlayer()
             }
         }
     }
@@ -113,6 +125,13 @@ public struct PostSetVBTReviewView: View {
                         }
                         .allowsHitTesting(false)
                     }
+            } else if isLoadingVideo {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(Color(.secondarySystemBackground))
+                    ProgressView("Preparing video…")
+                }
+                .frame(height: 360)
             } else {
                 ZStack {
                     RoundedRectangle(cornerRadius: 16)
@@ -131,6 +150,188 @@ public struct PostSetVBTReviewView: View {
                 }
             }
         }
+    }
+
+    private var playbackControlsCard: some View {
+        let frameStep = 1.0 / Double(max(30, viewModel.recording.fps))
+
+        return VStack(spacing: 10) {
+            Slider(
+                value: Binding(
+                    get: { min(currentTimeSec, max(0.01, durationSec)) },
+                    set: { newVal in
+                        currentTimeSec = newVal
+                        seekExact(to: newVal)
+                    }
+                ),
+                in: 0...max(0.01, durationSec)
+            ) { editing in
+                isScrubbing = editing
+                if editing {
+                    pausePlayback()
+                }
+            }
+            .tint(Theme.Colors.accent)
+
+            HStack(spacing: 10) {
+                Button {
+                    togglePlayback()
+                } label: {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.body.weight(.semibold))
+                        .frame(width: Theme.Layout.minTapTarget, height: Theme.Layout.minTapTarget)
+                        .background(Color(.tertiarySystemFill), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isPlaying ? "Pause video" : "Play video")
+
+                Button {
+                    pausePlayback()
+                    seekExact(to: max(0, currentTimeSec - frameStep))
+                } label: {
+                    Image(systemName: "backward.frame.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: Theme.Layout.minTapTarget, height: Theme.Layout.minTapTarget)
+                        .background(Color(.tertiarySystemFill), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Step back 1 frame")
+
+                Button {
+                    pausePlayback()
+                    seekExact(to: min(durationSec, currentTimeSec + frameStep))
+                } label: {
+                    Image(systemName: "forward.frame.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: Theme.Layout.minTapTarget, height: Theme.Layout.minTapTarget)
+                        .background(Color(.tertiarySystemFill), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Step forward 1 frame")
+
+                Spacer()
+
+                Text("\(formatPlaybackTime(currentTimeSec)) / \(formatPlaybackTime(durationSec))")
+                    .font(.caption.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(12)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func formatPlaybackTime(_ seconds: Double) -> String {
+        let clamped = max(0, seconds)
+        let mins = Int(clamped) / 60
+        let secs = clamped.truncatingRemainder(dividingBy: 60)
+        return String(format: "%d:%05.2f", mins, secs)
+    }
+
+    private func preparePlayer(url: URL) async {
+        isLoadingVideo = true
+        defer { isLoadingVideo = false }
+
+        let asset = AVURLAsset(url: url)
+        let tracks = try? await asset.loadTracks(withMediaType: .video)
+        if let track = tracks?.first,
+           let naturalSize = try? await track.load(.naturalSize),
+           let transform = try? await track.load(.preferredTransform) {
+            let transformed = naturalSize.applying(transform)
+            let w = abs(transformed.width)
+            let h = abs(transformed.height)
+            if w > 0, h > 0 {
+                videoAspectSize = CGSize(width: w, height: h)
+            }
+        }
+
+        let loadedDuration = try? await asset.load(.duration)
+        let item = AVPlayerItem(asset: asset)
+        item.preferredForwardBufferDuration = 1.0
+
+        let avPlayer = AVPlayer(playerItem: item)
+        avPlayer.actionAtItemEnd = .pause
+
+        // Wait briefly for item readiness so t = 0 renders cleanly before displaying controls.
+        for _ in 0..<40 {
+            if Task.isCancelled { return }
+            if item.status != .unknown { break }
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+
+        await avPlayer.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+
+        let rawDuration = CMTimeGetSeconds(loadedDuration ?? item.duration)
+        durationSec = (rawDuration.isFinite && rawDuration > 0) ? rawDuration : 0
+        currentTimeSec = 0
+        isPlaying = false
+
+        let interval = CMTime(value: 1, timescale: 30)
+        timeObserverToken = avPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
+            let sec = CMTimeGetSeconds(time)
+            Task { @MainActor in
+                guard !isScrubbing, sec.isFinite else { return }
+                currentTimeSec = max(0, sec)
+            }
+        }
+
+        endObserverToken = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                isPlaying = false
+            }
+        }
+
+        player = avPlayer
+    }
+
+    private func tearDownPlayer() {
+        player?.pause()
+        isPlaying = false
+        if let token = timeObserverToken {
+            player?.removeTimeObserver(token)
+            timeObserverToken = nil
+        }
+        if let endToken = endObserverToken {
+            NotificationCenter.default.removeObserver(endToken)
+            endObserverToken = nil
+        }
+        player = nil
+    }
+
+    private func togglePlayback() {
+        guard let player else { return }
+        if isPlaying {
+            pausePlayback()
+        } else {
+            if durationSec > 0, currentTimeSec >= durationSec - 0.03 {
+                currentTimeSec = 0
+                player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { _ in
+                    Task { @MainActor in
+                        player.play()
+                        isPlaying = true
+                    }
+                }
+            } else {
+                player.play()
+                isPlaying = true
+            }
+        }
+    }
+
+    private func pausePlayback() {
+        player?.pause()
+        isPlaying = false
+    }
+
+    private func seekExact(to seconds: Double) {
+        guard let player else { return }
+        let clamped = max(0, min(seconds, max(0, durationSec)))
+        let target = CMTime(seconds: clamped, preferredTimescale: 600)
+        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     private func resolveVideoAspectSize(url: URL) async -> CGSize? {
@@ -270,9 +471,10 @@ public struct PostSetVBTReviewView: View {
     }
 
     private func currentPlayerTimestamp() -> Double? {
-        guard let time = player?.currentTime() else { return nil }
-        let seconds = CMTimeGetSeconds(time)
-        return seconds.isFinite ? max(0, seconds) : nil
+        if player != nil {
+            return max(0, currentTimeSec)
+        }
+        return nil
     }
 
     private var summaryGrid: some View {
@@ -379,7 +581,14 @@ public struct PostSetVBTReviewView: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                    } else {
+                    } else if isLoadingVideo {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(Color(.secondarySystemBackground))
+                    ProgressView("Preparing video…")
+                }
+                .frame(height: 360)
+            } else {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Rep \(rep.repNumber)")
                                 .font(.subheadline.weight(.semibold))

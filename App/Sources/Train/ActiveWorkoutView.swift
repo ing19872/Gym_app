@@ -50,6 +50,7 @@ public struct ActiveWorkoutView: View {
     @State private var isShowingExercisePicker = false
     @State private var skipTarget: ActiveExerciseGroup?
     @State private var vbtTarget: (set: LoggedSet, exercise: Exercise)?
+    @State private var replayReviewTarget: PostSetVBTReviewViewModel?
     @State private var historyTarget: ExerciseHistoryTarget?
     @State private var completedSummary: SessionSummaryData?
     @State private var keypadTarget: KeypadTarget?
@@ -274,6 +275,9 @@ public struct ActiveWorkoutView: View {
                     vm.attachVBTRecording(recording)
                 }
             }
+        }
+        .sheet(item: $replayReviewTarget) { reviewVM in
+            PostSetVBTReviewView(viewModel: reviewVM)
         }
         .sheet(item: $historyTarget) { target in
             ExerciseHistorySheet(
@@ -1348,11 +1352,46 @@ public struct ActiveWorkoutView: View {
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(Theme.Colors.moderate)
                     }
-                    if let recordings = vm.vbtRecordingsBySetId[set.id], let mean = recordings.last?.meanVelocityMps {
+                    if let recording = vm.vbtRecordingsBySetId[set.id]?.last {
+                        let canReplay = recording.videoLocalPath != nil || recording.rawTrajectoryPath != nil
                         Spacer()
-                        Text(String(format: "%.2f m/s", mean))
-                            .font(.caption.monospacedDigit().weight(.bold))
-                            .foregroundStyle(Theme.Colors.optimal)
+                        if canReplay {
+                            Button {
+                                Task {
+                                    if let fetched = try? await container.vbtRecordingRepository.fetchRecordings(for: set.id),
+                                       let latest = fetched.last {
+                                        replayReviewTarget = PostSetVBTReviewViewModel(
+                                            recording: latest.recording,
+                                            reps: latest.reps,
+                                            vbtRecordingRepository: container.vbtRecordingRepository,
+                                            clipStorageManager: container.clipStorageManager
+                                        )
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "play.circle.fill")
+                                        .font(.caption.weight(.semibold))
+                                    if let mean = recording.meanVelocityMps {
+                                        Text(String(format: "%.2f m/s", mean))
+                                            .font(.caption.monospacedDigit().weight(.bold))
+                                    } else {
+                                        Text("Replay")
+                                            .font(.caption.weight(.semibold))
+                                    }
+                                }
+                                .foregroundStyle(Theme.Colors.optimal)
+                                .padding(.horizontal, Theme.Spacing.sm)
+                                .padding(.vertical, 4)
+                                .background(Theme.Colors.optimalTint, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Replay set \(set.setNumber) video")
+                        } else if let mean = recording.meanVelocityMps {
+                            Text(String(format: "%.2f m/s", mean))
+                                .font(.caption.monospacedDigit().weight(.bold))
+                                .foregroundStyle(Theme.Colors.optimal)
+                        }
                     }
                 }
                 .padding(.leading, 42)
@@ -1368,9 +1407,11 @@ public struct ActiveWorkoutView: View {
     }
 
     private func hasPerSetBadges(set: LoggedSet, rx: SetPrescription?, vm: ActiveWorkoutViewModel) -> Bool {
-        (rx?.loadPercentage != nil && rx?.loadPrescriptionType == .percentTopSet)
-            || rx?.isAmrap == true
-            || (vm.vbtRecordingsBySetId[set.id]?.last?.meanVelocityMps != nil)
+        if (rx?.loadPercentage != nil && rx?.loadPrescriptionType == .percentTopSet) || rx?.isAmrap == true {
+            return true
+        }
+        guard let latest = vm.vbtRecordingsBySetId[set.id]?.last else { return false }
+        return latest.meanVelocityMps != nil || latest.videoLocalPath != nil || latest.rawTrajectoryPath != nil
     }
 
     // MARK: - Floating Rest Timer Capsule

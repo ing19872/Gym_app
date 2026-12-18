@@ -211,13 +211,17 @@ public final class UnifiedCaptureEngine: NSObject, @unchecked Sendable {
 
         let (portraitWidth, portraitHeight) = currentPortraitDimensions()
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
+        writer.shouldOptimizeForNetworkUse = true
+        let keyframeInterval = max(15, configuration.targetFPS / 2)
         let videoSettings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: portraitWidth,
             AVVideoHeightKey: portraitHeight,
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: 12_000_000,
-                AVVideoExpectedSourceFrameRateKey: configuration.targetFPS
+                AVVideoExpectedSourceFrameRateKey: configuration.targetFPS,
+                AVVideoMaxKeyFrameIntervalKey: keyframeInterval,
+                AVVideoAllowFrameReorderingKey: false
             ]
         ]
 
@@ -364,14 +368,14 @@ extension UnifiedCaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate {
         let sampleBox = SendableSampleBuffer(buffer: sampleBuffer)
 
         writerQueue.async { [weak self] in
-            guard let self, sessionBox.writer.status == .writing else { return }
+            guard let self,
+                  sessionBox.writer.status == .writing,
+                  sessionBox.input.isReadyForMoreMediaData else { return }
             if !self.hasStartedWritingSession {
                 self.hasStartedWritingSession = true
                 sessionBox.writer.startSession(atSourceTime: pts)
             }
-            if sessionBox.input.isReadyForMoreMediaData {
-                sessionBox.input.append(sampleBox.buffer)
-            }
+            sessionBox.input.append(sampleBox.buffer)
         }
     }
 }
