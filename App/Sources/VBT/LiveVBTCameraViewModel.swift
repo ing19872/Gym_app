@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Observation
+import os
 import Persistence
 import TrainingCore
 import UIKit
@@ -17,7 +18,12 @@ public final class LiveVBTCameraViewModel {
     public var targetFPS: Int = 60
     public var startDelayEnabled: Bool = true
     public var countdownRemaining: Int?
-    public private(set) var isRecording: Bool = false
+    public private(set) var isRecording: Bool = false {
+        didSet {
+            let latest = isRecording
+            recordingFlagLock.withLock { $0 = latest }
+        }
+    }
     public private(set) var isRefining: Bool = false
     public private(set) var stabilityState = StabilityState(isLevel: true, tiltDegrees: 0, tripodMovedWarning: false)
     public private(set) var hudMetrics = LiveHUDMetrics(
@@ -37,6 +43,7 @@ public final class LiveVBTCameraViewModel {
     private let userRepository: any UserRepository
     private let clipStorageManager: ClipStorageManager
     private let stabilityMonitor = TripodStabilityMonitor()
+    private let recordingFlagLock = OSAllocatedUnfairLock(initialState: false)
     private let tracker: any TargetTracker
     private var liveProcessor: LiveSessionProcessor
     private var activeRecordingId = UUID()
@@ -104,10 +111,10 @@ public final class LiveVBTCameraViewModel {
             errorMessage = "Camera unavailable: \(error.localizedDescription)"
         }
 
+        let recordingLock = self.recordingFlagLock
         stabilityMonitor.startMonitoring(
-            isRecordingProvider: { [weak self] in
-                // Snapshot flag safely; updated on MainActor.
-                MainActor.assumeIsolated { self?.isRecording ?? false }
+            isRecordingProvider: {
+                recordingLock.withLock { $0 }
             },
             onUpdate: { [weak self] state in
                 Task { @MainActor in
