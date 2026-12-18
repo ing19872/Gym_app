@@ -79,9 +79,9 @@ public struct SQLiteVBTRecordingRepository: VBTRecordingRepository, Sendable {
                 let meanRom = includedReps.reduce(0.0) { $0 + $1.romCm } / count
 
                 let fastestMean = includedReps.map(\.meanVelocityMps).max() ?? 0.0
-                let slowestMean = includedReps.map(\.meanVelocityMps).min() ?? 0.0
+                let lastMean = max(0.0, includedReps.last?.meanVelocityMps ?? 0.0)
                 let velocityLoss: Double = fastestMean > 0
-                    ? ((fastestMean - slowestMean) / fastestMean) * 100.0
+                    ? min(100.0, max(0.0, ((fastestMean - lastMean) / fastestMean) * 100.0))
                     : 0.0
 
                 parent.meanVelocityMps = meanVel

@@ -27,13 +27,18 @@ public struct BarPathCanvas: View {
             let pad: CGFloat = 16
             let usableW = max(1, size.width - 2 * pad)
             let usableH = max(1, size.height - 2 * pad)
+            let scale = min(usableW / spanX, usableH / spanY)
+            let drawnW = spanX * scale
+            let drawnH = spanY * scale
+            let offsetX = (size.width - drawnW) / 2.0
+            let offsetY = (size.height - drawnH) / 2.0
 
             for (idx, rep) in activeReps.enumerated() {
                 var path = Path()
                 for (ptIdx, pt) in rep.barPath.enumerated() {
                     let nx = (pt.xMeters - minX) / spanX
                     let ny = 1.0 - ((pt.yMeters - minY) / spanY)
-                    let point = CGPoint(x: pad + nx * usableW, y: pad + ny * usableH)
+                    let point = CGPoint(x: offsetX + nx * drawnW, y: offsetY + ny * drawnH)
                     if ptIdx == 0 {
                         path.move(to: point)
                     } else {
@@ -44,6 +49,7 @@ public struct BarPathCanvas: View {
                 context.stroke(path, with: .color(strokeColour), lineWidth: 3)
             }
         }
+        .clipped()
         .accessibilityLabel("Bar path overlay for \(includedCount) repetitions")
     }
 }

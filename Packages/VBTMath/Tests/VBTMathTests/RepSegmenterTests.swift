@@ -481,3 +481,20 @@ import Testing
     #expect(cleaned?.meanVelocityMps == 0.80)
     #expect(cleaned?.velocityLossPct == 0.0)
 }
+
+@Test func setMetricsAggregatorReportsZeroVelocityLossWhenFinalRepIsFastest() {
+    let ascending = [
+        SegmentedRep(repNumber: 1, startTimestampSec: 0, peakTimestampSec: 0.3, endTimestampSec: 0.6, meanVelocityMps: 1.03, peakVelocityMps: 1.40, romCm: 62, concentricDurationMs: 600, eccentricDurationMs: 900, barPath: []),
+        SegmentedRep(repNumber: 6, startTimestampSec: 10, peakTimestampSec: 10.2, endTimestampSec: 10.5, meanVelocityMps: 1.65, peakVelocityMps: 2.05, romCm: 65, concentricDurationMs: 500, eccentricDurationMs: 850, barPath: [])
+    ]
+    let ascendingSummary = SetMetricsAggregator.summarize(reps: ascending, excludedRepNumbers: [])
+    #expect(ascendingSummary?.velocityLossPct == 0.0)
+
+    let declining = [
+        SegmentedRep(repNumber: 1, startTimestampSec: 0, peakTimestampSec: 0.3, endTimestampSec: 0.6, meanVelocityMps: 1.00, peakVelocityMps: 1.30, romCm: 60, concentricDurationMs: 600, eccentricDurationMs: 900, barPath: []),
+        SegmentedRep(repNumber: 2, startTimestampSec: 2, peakTimestampSec: 2.3, endTimestampSec: 2.6, meanVelocityMps: 1.10, peakVelocityMps: 1.45, romCm: 61, concentricDurationMs: 550, eccentricDurationMs: 850, barPath: []),
+        SegmentedRep(repNumber: 3, startTimestampSec: 4, peakTimestampSec: 4.3, endTimestampSec: 4.7, meanVelocityMps: 0.88, peakVelocityMps: 1.15, romCm: 59, concentricDurationMs: 680, eccentricDurationMs: 920, barPath: [])
+    ]
+    let decliningSummary = SetMetricsAggregator.summarize(reps: declining, excludedRepNumbers: [])
+    #expect(abs((decliningSummary?.velocityLossPct ?? 0) - 20.0) < 0.001)
+}

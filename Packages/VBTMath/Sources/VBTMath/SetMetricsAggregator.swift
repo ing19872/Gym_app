@@ -41,16 +41,18 @@ public enum SetMetricsAggregator: Sendable {
             return nil
         }
 
-        let count = Double(included.count)
-        let meanVelocity = included.reduce(0.0) { $0 + $1.meanVelocityMps } / count
-        let peakVelocity = included.map(\.peakVelocityMps).max() ?? 0.0
-        let meanRom = included.reduce(0.0) { $0 + $1.romCm } / count
+        let ordered = included.sorted { $0.repNumber < $1.repNumber }
+        let count = Double(ordered.count)
+        let meanVelocity = ordered.reduce(0.0) { $0 + $1.meanVelocityMps } / count
+        let peakVelocity = ordered.map(\.peakVelocityMps).max() ?? 0.0
+        let meanRom = ordered.reduce(0.0) { $0 + $1.romCm } / count
 
-        let fastestMean = included.map(\.meanVelocityMps).max() ?? 0.0
-        let slowestMean = max(0.0, included.map(\.meanVelocityMps).min() ?? 0.0)
+        // Standard VBT velocity loss: (fastestRep - lastRep) / fastestRep, clamped to [0, 100].
+        let fastestMean = ordered.map(\.meanVelocityMps).max() ?? 0.0
+        let lastMean = max(0.0, ordered.last?.meanVelocityMps ?? 0.0)
         let velocityLossPct: Double
         if fastestMean > 0 {
-            velocityLossPct = min(100.0, max(0.0, ((fastestMean - slowestMean) / fastestMean) * 100.0))
+            velocityLossPct = min(100.0, max(0.0, ((fastestMean - lastMean) / fastestMean) * 100.0))
         } else {
             velocityLossPct = 0.0
         }
@@ -60,7 +62,7 @@ public enum SetMetricsAggregator: Sendable {
             peakVelocityMps: peakVelocity,
             velocityLossPct: velocityLossPct,
             meanRomCm: meanRom,
-            includedRepCount: included.count
+            includedRepCount: ordered.count
         )
     }
 }
