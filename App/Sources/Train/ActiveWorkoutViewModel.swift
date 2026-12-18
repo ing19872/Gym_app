@@ -362,7 +362,12 @@ public final class ActiveWorkoutViewModel {
         }
         guard !parts.isEmpty else { return nil }
 
-        let runLabel = cycleRun.flatMap { $0.runNumber > 1 ? "Prev (C\($0.runNumber - 1))" : "Prev" } ?? "Prev"
+        let runLabel: String
+        if let run = cycleRun, run.runNumber > 1 {
+            runLabel = "Prev (C\(run.runNumber - 1))"
+        } else {
+            runLabel = "Prev"
+        }
         return "\(runLabel): \(parts.joined(separator: " "))"
     }
 

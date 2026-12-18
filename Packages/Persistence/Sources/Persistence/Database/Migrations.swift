@@ -244,5 +244,14 @@ public enum DatabaseMigrations: Sendable {
                 columns: ["logged_set_id", "limb_side"]
             )
         }
+
+        migrator.registerMigration("v2_video_url") { db in
+            try db.alter(table: "exercises") { t in
+                t.add(column: "video_url", .text)
+            }
+            try db.alter(table: "exercise_prescriptions") { t in
+                t.add(column: "video_url", .text)
+            }
+        }
     }
 }

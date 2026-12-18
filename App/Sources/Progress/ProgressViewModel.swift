@@ -101,6 +101,43 @@ public struct UnilateralAsymmetryPoint: Identifiable, Equatable, Sendable {
     }
 }
 
+public struct CompletedSessionSummary: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let title: String
+    public let cycleName: String
+    public let runNumber: Int
+    public let cycleRunId: UUID
+    public let performedAt: Date
+    public let completedAt: Date
+    public let durationMinutes: Int?
+    public let completedSetCount: Int
+    public let totalVolumeKg: Double
+
+    public init(
+        id: UUID,
+        title: String,
+        cycleName: String,
+        runNumber: Int,
+        cycleRunId: UUID,
+        performedAt: Date,
+        completedAt: Date,
+        durationMinutes: Int?,
+        completedSetCount: Int,
+        totalVolumeKg: Double
+    ) {
+        self.id = id
+        self.title = title
+        self.cycleName = cycleName
+        self.runNumber = runNumber
+        self.cycleRunId = cycleRunId
+        self.performedAt = performedAt
+        self.completedAt = completedAt
+        self.durationMinutes = durationMinutes
+        self.completedSetCount = completedSetCount
+        self.totalVolumeKg = totalVolumeKg
+    }
+}
+
 @MainActor
 @Observable
 public final class ProgressViewModel {
@@ -111,6 +148,7 @@ public final class ProgressViewModel {
 
     public var displayUnit: WeightUnit
     public private(set) var activeRunSummaries: [CycleSummaryDTO] = []
+    public private(set) var completedSessions: [CompletedSessionSummary] = []
     public private(set) var exercises: [Exercise] = []
     public private(set) var isLoading: Bool = false
     public var errorMessage: String?
@@ -149,8 +187,10 @@ public final class ProgressViewModel {
             let cycleById = Dictionary(uniqueKeysWithValues: loadedCycles.map { ($0.id, $0) })
 
             var summaries: [CycleSummaryDTO] = []
+            var sessions: [CompletedSessionSummary] = []
             for run in loadedRuns {
                 let cycle = cycleById[run.cycleTemplateId]
+                let cycleName = cycle?.name ?? "Training Cycle"
                 let planned = (cycle?.weeksCount ?? 3) * (cycle?.daysPerWeek ?? 3)
                 let runSessions = try await workoutRepository.fetchSessions(cycleRunId: run.id)
                 let completedCount = runSessions.filter { $0.session.completedAt != nil }.count
@@ -160,21 +200,59 @@ public final class ProgressViewModel {
                 summaries.append(
                     CycleSummaryDTO(
                         cycleRunId: run.id,
-                        cycleName: cycle?.name ?? "Training Cycle",
+                        cycleName: cycleName,
                         runNumber: run.runNumber,
                         completedSessions: completedCount,
                         plannedSessions: planned,
                         totalVolumeKg: totalVolumeKg
                     )
                 )
+
+                for detail in runSessions {
+                    guard let completedAt = detail.session.completedAt else { continue }
+                    let interval = completedAt.timeIntervalSince(detail.session.performedAt)
+                    let durationMinutes: Int? = (interval > 0 && interval <= 6 * 3600)
+                        ? max(1, Int((interval / 60.0).rounded()))
+                        : nil
+                    let completedSetCount = detail.loggedSets.filter(\.isCompleted).count
+                    let volumeKg = RunComparisonEngine.sessionVolumeKg(sets: detail.loggedSets)
+                    sessions.append(
+                        CompletedSessionSummary(
+                            id: detail.session.id,
+                            title: detail.session.titleSnapshot,
+                            cycleName: cycleName,
+                            runNumber: run.runNumber,
+                            cycleRunId: run.id,
+                            performedAt: detail.session.performedAt,
+                            completedAt: completedAt,
+                            durationMinutes: durationMinutes,
+                            completedSetCount: completedSetCount,
+                            totalVolumeKg: volumeKg
+                        )
+                    )
+                }
             }
 
             activeRunSummaries = summaries
+            completedSessions = sessions.sorted { $0.performedAt > $1.performedAt }
             exercises = loadedExercises
             errorMessage = nil
         } catch {
+            if Task.isCancelled || error.isCancellation { return }
             errorMessage = error.localizedDescription
         }
+    }
+
+    public func loadPreviewData(
+        activeRunSummaries: [CycleSummaryDTO],
+        completedSessions: [CompletedSessionSummary],
+        exercises: [Exercise]
+    ) {
+        self.activeRunSummaries = activeRunSummaries
+        self.completedSessions = completedSessions.sorted { $0.performedAt > $1.performedAt }
+        self.exercises = exercises
+        self.errorMessage = nil
+        self.isLoading = false
     }
 
     public func loadExerciseProgress(exerciseId: UUID) async throws -> [ExerciseProgressPoint] {

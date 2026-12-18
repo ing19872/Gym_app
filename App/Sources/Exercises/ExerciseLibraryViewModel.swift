@@ -54,6 +54,7 @@ public final class ExerciseLibraryViewModel {
             )
             errorMessage = nil
         } catch {
+            if Task.isCancelled || error.isCancellation { return }
             errorMessage = error.localizedDescription
         }
     }

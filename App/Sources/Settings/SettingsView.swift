@@ -19,75 +19,258 @@ public struct SettingsView: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
-                Section("Athlete Profile") {
-                    TextField("Display Name", text: $displayName)
-
-                    Picker("Preferred Weight Unit", selection: $weightUnit) {
-                        Text("Pounds (lb)").tag(WeightUnit.lb)
-                        Text("Kilograms (kg)").tag(WeightUnit.kg)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
+                    if let statusMessage {
+                        InlineBanner(
+                            message: statusMessage,
+                            systemImage: "info.circle.fill",
+                            tone: .info
+                        )
                     }
-                    .pickerStyle(.segmented)
 
-                    HStack {
-                        Text("Height (cm)")
-                        Spacer()
-                        TextField("Optional (e.g. 175)", text: $heightCmText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                    }
+                    athleteProfileCard
+                    videoStorageCard
+                    sampleDataCard
                 }
-
-                Section {
-                    HStack {
-                        Text("Used Video Storage")
-                        Spacer()
-                        Text(ByteCountFormatter.string(fromByteCount: usedVideoBytes, countStyle: .file))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                    Stepper("Storage Cap: \(videoCapGB) GB", value: $videoCapGB, in: 1...50)
-                    Stepper("Auto-Prune After: \(retentionDays) days", value: $retentionDays, in: 7...180, step: 7)
-                    Button("Prune Unstarred Clips Now") {
-                        Task { await pruneNow() }
-                    }
-                    .disabled(isPruning)
-                } header: {
-                    Text("VBT Video Storage")
-                } footer: {
-                    Text("Unstarred raw clips older than the retention window or above the storage cap are pruned automatically. Rep velocities and bar paths are kept permanently.")
-                }
-
-                Section("Sample Data") {
-                    Button("Import Sample GPP Week 1") {
-                        Task { await importSampleGPP() }
-                    }
-                }
-
-                if let statusMessage {
-                    Section {
-                        Text(statusMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                .frame(maxWidth: Theme.Layout.readableMaxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, Theme.Spacing.lg)
+                .padding(.top, Theme.Spacing.md)
+                .padding(.bottom, Theme.Spacing.xxl)
             }
+            .editorialAmbientBackground(accent: Theme.TabAccent.today)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
+                        .foregroundStyle(.secondary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button {
                         Task { await saveProfile() }
+                    } label: {
+                        Text("Save")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Theme.TabAccent.today.onPrimary)
+                            .padding(.horizontal, Theme.Spacing.md)
+                            .frame(minHeight: 34)
+                            .background(Theme.TabAccent.today.gradient, in: Capsule())
                     }
-                    .fontWeight(.semibold)
+                    .buttonStyle(.plain)
                 }
             }
             .onAppear { loadFromContainer() }
         }
+        .preferredColorScheme(.dark)
     }
+
+    // MARK: - Athlete Profile Card
+
+    private var athleteProfileCard: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+            Label("ATHLETE PROFILE", systemImage: "person.crop.circle.fill")
+                .font(Theme.Typography.sectionHeader)
+                .tracking(0.8)
+                .foregroundStyle(Theme.TabAccent.today.primary)
+
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text("DISPLAY NAME")
+                    .font(.caption2.weight(.semibold))
+                    .tracking(0.8)
+                    .foregroundStyle(.secondary)
+
+                TextField("Display Name", text: $displayName)
+                    .font(.body.weight(.semibold))
+                    .padding(Theme.Spacing.md)
+                    .frame(minHeight: 44)
+                    .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+            }
+
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text("PREFERRED WEIGHT UNIT")
+                    .font(.caption2.weight(.semibold))
+                    .tracking(0.8)
+                    .foregroundStyle(.secondary)
+
+                HStack(spacing: Theme.Spacing.xs) {
+                    unitPill("Pounds (lb)", unit: .lb)
+                    unitPill("Kilograms (kg)", unit: .kg)
+                }
+                .padding(Theme.Spacing.xs)
+                .background(Theme.Colors.surfaceElevated, in: Capsule())
+            }
+
+            HStack(spacing: Theme.Spacing.md) {
+                Text("Height (cm)")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+
+                Spacer()
+
+                TextField("Optional (e.g. 175)", text: $heightCmText)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .font(.body.monospacedDigit().weight(.semibold))
+                    .fontDesign(.rounded)
+                    .padding(.horizontal, Theme.Spacing.md)
+                    .frame(width: 140, height: 42)
+                    .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        .padding(Theme.Spacing.lg)
+        .glassCard()
+    }
+
+    private func unitPill(_ title: String, unit: WeightUnit) -> some View {
+        let isSelected = weightUnit == unit
+        return Button {
+            weightUnit = unit
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(isSelected ? .bold : .medium))
+                .foregroundStyle(isSelected ? Theme.TabAccent.today.onPrimary : .secondary)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .background(
+                    isSelected ? AnyShapeStyle(Theme.TabAccent.today.gradient) : AnyShapeStyle(Color.clear),
+                    in: Capsule()
+                )
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - VBT Video Storage Card
+
+    private var videoStorageCard: some View {
+        let capBytes = Int64(max(1, videoCapGB)) * 1024 * 1024 * 1024
+        let usageRatio = min(1.0, Double(usedVideoBytes) / Double(capBytes))
+        let meterStyle: AnyShapeStyle = {
+            if usageRatio > 0.90 {
+                return AnyShapeStyle(Theme.Colors.coral)
+            } else if usageRatio > 0.75 {
+                return AnyShapeStyle(Theme.Colors.moderate)
+            } else {
+                return AnyShapeStyle(Theme.Colors.optimalGradient)
+            }
+        }()
+
+        return VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+            Label("VBT VIDEO STORAGE", systemImage: "internaldrive.fill")
+                .font(Theme.Typography.sectionHeader)
+                .tracking(0.8)
+                .foregroundStyle(Theme.TabAccent.today.primary)
+
+            VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                HStack {
+                    Text("Used Storage")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+
+                    Spacer()
+
+                    Text("\(ByteCountFormatter.string(fromByteCount: usedVideoBytes, countStyle: .file)) / \(videoCapGB) GB")
+                        .font(.subheadline.monospacedDigit().weight(.bold))
+                        .fontDesign(.rounded)
+                        .foregroundStyle(.primary)
+                }
+
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Theme.Colors.surfaceElevated)
+                        Capsule()
+                            .fill(meterStyle)
+                            .frame(width: max(8, proxy.size.width * usageRatio))
+                    }
+                }
+                .frame(height: 8)
+            }
+            .padding(Theme.Spacing.md)
+            .background(Theme.Colors.surfaceElevated.opacity(0.65), in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+
+            Stepper("Storage Cap: \(videoCapGB) GB", value: $videoCapGB, in: 1...50)
+                .font(.subheadline.monospacedDigit().weight(.medium))
+                .fontDesign(.rounded)
+                .padding(Theme.Spacing.md)
+                .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+
+            Stepper("Auto-Prune After: \(retentionDays) days", value: $retentionDays, in: 7...180, step: 7)
+                .font(.subheadline.monospacedDigit().weight(.medium))
+                .fontDesign(.rounded)
+                .padding(Theme.Spacing.md)
+                .background(Theme.Colors.surfaceElevated, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+
+            Button {
+                Task { await pruneNow() }
+            } label: {
+                HStack(spacing: Theme.Spacing.sm) {
+                    if isPruning {
+                        ProgressView()
+                            .tint(Theme.Colors.coral)
+                    } else {
+                        Image(systemName: "trash.slash")
+                            .foregroundStyle(Theme.Colors.coral)
+                    }
+                    Text("Prune Unstarred Clips Now")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.Colors.coral)
+                }
+                .frame(maxWidth: .infinity, minHeight: Theme.Layout.minTapTarget)
+                .background(Theme.Colors.coralTint, in: RoundedRectangle(cornerRadius: Theme.Radius.innerWell))
+            }
+            .buttonStyle(.plain)
+            .disabled(isPruning)
+
+            Text("Unstarred raw clips older than the retention window or above the storage cap are pruned automatically. Rep velocities and bar paths are kept permanently.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(Theme.Spacing.lg)
+        .glassCard()
+    }
+
+    // MARK: - Sample Data Card
+
+    private var sampleDataCard: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            Text("SAMPLE DATA")
+                .font(Theme.Typography.sectionHeader)
+                .tracking(0.8)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, Theme.Spacing.xs)
+
+            Button {
+                Task { await importSampleGPP() }
+            } label: {
+                HStack(spacing: Theme.Spacing.md) {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.TabAccent.today.primary)
+                        .frame(width: 34, height: 34)
+                        .background(Theme.TabAccent.today.tint, in: Circle())
+
+                    Text("Import Sample GPP Week 1")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+
+                    Spacer()
+
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(Theme.Spacing.lg)
+                .frame(minHeight: Theme.Layout.minTapTarget)
+                .glassCard()
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - Actions (Preserved)
 
     private func loadFromContainer() {
         usedVideoBytes = container.clipStorageManager.totalVideoBytes()
@@ -117,6 +300,7 @@ public struct SettingsView: View {
                 statusMessage = "Pruned \(report.deletedRecordingIDs.count) clip(s), freeing \(freed)."
             }
         } catch {
+            if Task.isCancelled || error.isCancellation { return }
             statusMessage = "Prune failed: \(error.localizedDescription)"
         }
     }
@@ -134,6 +318,7 @@ public struct SettingsView: View {
             try await container.updateCurrentUser(user)
             dismiss()
         } catch {
+            if Task.isCancelled || error.isCancellation { return }
             statusMessage = "Could not save profile: \(error.localizedDescription)"
         }
     }
@@ -150,7 +335,21 @@ public struct SettingsView: View {
             )
             statusMessage = "Imported \"\(cycle.name)\" (3 days) cleanly."
         } catch {
+            if Task.isCancelled || error.isCancellation { return }
             statusMessage = "Import failed: \(error.localizedDescription)"
         }
     }
+}
+
+#Preview("Dark Mode") {
+    SettingsView()
+        .environment(try! AppContainer.makeInMemory())
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Large Dynamic Type — Dark Mode") {
+    SettingsView()
+        .environment(try! AppContainer.makeInMemory())
+        .preferredColorScheme(.dark)
+        .dynamicTypeSize(.accessibility1)
 }

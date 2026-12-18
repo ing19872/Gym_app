@@ -56,6 +56,7 @@ public final class ProgramsViewModel {
             activeRuns = try await loadedRuns
             errorMessage = nil
         } catch {
+            if Task.isCancelled || error.isCancellation { return }
             errorMessage = error.localizedDescription
         }
     }

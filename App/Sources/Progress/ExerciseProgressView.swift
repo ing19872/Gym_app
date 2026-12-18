@@ -72,6 +72,7 @@ public struct ExerciseProgressView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
+        .hidesFloatingTabBar()
         .task { await load() }
     }
 
@@ -247,6 +248,7 @@ public struct ExerciseProgressView: View {
             asymmetryPoints = try await loadedAsym
             errorMessage = nil
         } catch {
+            if Task.isCancelled || error.isCancellation { return }
             errorMessage = error.localizedDescription
         }
     }

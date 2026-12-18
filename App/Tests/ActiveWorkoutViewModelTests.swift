@@ -75,6 +75,7 @@ import TrainingCore
     let r2CleanSet1 = try #require(vm2.loggedSets.first { $0.exerciseId == clean.id && $0.setNumber == 1 })
     let prevText = vm2.previousReferenceText(for: r2CleanSet1)
     #expect(prevText?.contains("205") == true)
+    #expect(prevText?.contains("Optional(") == false)
 
     // 2. Logging Run #2 Set 1 (Top 2RM = 225 lb) auto-fills Set 2 (90% back-off) with 202.5 lb!
     var updatedTop = r2CleanSet1

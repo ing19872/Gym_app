@@ -89,6 +89,7 @@ public final class AppContainer {
                 )
             }
         } catch {
+            if Task.isCancelled || error.isCancellation { return }
             self.bootstrapError = error.localizedDescription
         }
     }
@@ -96,5 +97,14 @@ public final class AppContainer {
     public func updateCurrentUser(_ updated: UserProfile) async throws {
         try await userRepository.save(updated)
         self.currentUser = updated
+    }
+}
+
+extension Error {
+    var isCancellation: Bool {
+        if self is CancellationError { return true }
+        if let urlError = self as? URLError, urlError.code == .cancelled { return true }
+        let nsError = self as NSError
+        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
     }
 }

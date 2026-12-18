@@ -135,6 +135,7 @@ public struct ExerciseRecord: Codable, FetchableRecord, PersistableRecord, Senda
     public var vbtProfile: String
     public var isCustom: Bool
     public var notes: String?
+    public var videoURL: String?
     public var createdAt: String
     public var updatedAt: String
     public var deletedAt: String?
@@ -152,6 +153,7 @@ public struct ExerciseRecord: Codable, FetchableRecord, PersistableRecord, Senda
         case vbtProfile = "vbt_profile"
         case isCustom = "is_custom"
         case notes
+        case videoURL = "video_url"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
         case deletedAt = "deleted_at"
@@ -170,6 +172,7 @@ public struct ExerciseRecord: Codable, FetchableRecord, PersistableRecord, Senda
         self.vbtProfile = domain.vbtProfile.rawValue
         self.isCustom = domain.isCustom
         self.notes = domain.notes
+        self.videoURL = domain.videoURL
         self.createdAt = ISO8601Codec.encode(domain.createdAt)
         self.updatedAt = ISO8601Codec.encode(domain.updatedAt)
         self.deletedAt = ISO8601Codec.encode(domain.deletedAt)
@@ -189,6 +192,7 @@ public struct ExerciseRecord: Codable, FetchableRecord, PersistableRecord, Senda
             vbtProfile: try ISO8601Codec.decodeEnum(vbtProfile, column: "vbt_profile"),
             isCustom: isCustom,
             notes: notes,
+            videoURL: videoURL,
             createdAt: try ISO8601Codec.decode(createdAt, column: "created_at"),
             updatedAt: try ISO8601Codec.decode(updatedAt, column: "updated_at"),
             deletedAt: try ISO8601Codec.decodeOptional(deletedAt, column: "deleted_at")
@@ -428,6 +432,7 @@ public struct ExercisePrescriptionRecord: Codable, FetchableRecord, PersistableR
     public var tempo: String?
     public var cues: String?
     public var restSeconds: Int?
+    public var videoURL: String?
     public var createdAt: String
     public var updatedAt: String
     public var deletedAt: String?
@@ -440,6 +445,7 @@ public struct ExercisePrescriptionRecord: Codable, FetchableRecord, PersistableR
         case tempo
         case cues
         case restSeconds = "rest_seconds"
+        case videoURL = "video_url"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
         case deletedAt = "deleted_at"
@@ -453,6 +459,7 @@ public struct ExercisePrescriptionRecord: Codable, FetchableRecord, PersistableR
         self.tempo = domain.tempo
         self.cues = domain.cues
         self.restSeconds = domain.restSeconds
+        self.videoURL = domain.videoURL
         self.createdAt = ISO8601Codec.encode(domain.createdAt)
         self.updatedAt = ISO8601Codec.encode(domain.updatedAt)
         self.deletedAt = ISO8601Codec.encode(domain.deletedAt)
@@ -467,6 +474,7 @@ public struct ExercisePrescriptionRecord: Codable, FetchableRecord, PersistableR
             tempo: tempo,
             cues: cues,
             restSeconds: restSeconds,
+            videoURL: videoURL,
             createdAt: try ISO8601Codec.decode(createdAt, column: "created_at"),
             updatedAt: try ISO8601Codec.decode(updatedAt, column: "updated_at"),
             deletedAt: try ISO8601Codec.decodeOptional(deletedAt, column: "deleted_at")

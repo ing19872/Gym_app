@@ -69,6 +69,7 @@ public struct Exercise: Identifiable, Codable, Equatable, Hashable, Sendable {
     public var vbtProfile: VBTProfile
     public var isCustom: Bool
     public var notes: String?
+    public var videoURL: String?
     public let createdAt: Date
     public var updatedAt: Date
     public var deletedAt: Date?
@@ -86,6 +87,7 @@ public struct Exercise: Identifiable, Codable, Equatable, Hashable, Sendable {
         vbtProfile: VBTProfile = .none,
         isCustom: Bool = false,
         notes: String? = nil,
+        videoURL: String? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
         deletedAt: Date? = nil
@@ -102,6 +104,7 @@ public struct Exercise: Identifiable, Codable, Equatable, Hashable, Sendable {
         self.vbtProfile = vbtProfile
         self.isCustom = isCustom
         self.notes = notes
+        self.videoURL = videoURL
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt
