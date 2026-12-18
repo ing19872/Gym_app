@@ -10,6 +10,7 @@ import VBTMath
 public final class PostSetVBTReviewViewModel {
     public private(set) var recording: VBTSetRecording
     public private(set) var reps: [VBTRep]
+    public var trackingMode: JumpTrackingMode
     public private(set) var isRecalibrating: Bool = false
     public var errorMessage: String?
 
@@ -24,6 +25,7 @@ public final class PostSetVBTReviewViewModel {
     ) {
         self.recording = recording
         self.reps = reps.sorted { $0.repNumber < $1.repNumber }
+        self.trackingMode = recording.vbtProfile == .jump ? .jumpHeight : .velocity
         self.vbtRecordingRepository = vbtRecordingRepository
         self.clipStorageManager = clipStorageManager
     }
@@ -31,6 +33,73 @@ public final class PostSetVBTReviewViewModel {
     public var videoURL: URL? {
         guard let relative = recording.videoLocalPath else { return nil }
         return try? clipStorageManager.videoURL(relativePath: relative)
+    }
+
+    public var includedJumpReps: [VBTRep] {
+        reps.filter { !$0.isExcluded && ($0.flightTimeMs ?? 0) > 0 }
+    }
+
+    public var bestJumpRep: VBTRep? {
+        includedJumpReps.max { ($0.jumpHeightCm ?? 0) < ($1.jumpHeightCm ?? 0) }
+    }
+
+    public func jumpMetrics(for rep: VBTRep) -> JumpMetrics? {
+        guard let flightMs = rep.flightTimeMs, flightMs > 0 else { return nil }
+        let contactSec = rep.groundContactTimeMs.flatMap { $0 > 0 ? $0 / 1000.0 : nil }
+        return JumpHeightMath.metrics(
+            flightTimeSeconds: flightMs / 1000.0,
+            groundContactSeconds: contactSec
+        )
+    }
+
+    public func recordJumpRep(takeoffSec: Double, landingSec: Double, touchdownSec: Double? = nil) async {
+        guard takeoffSec.isFinite, landingSec.isFinite, landingSec > takeoffSec else {
+            errorMessage = "Landing timestamp must be after takeoff timestamp."
+            return
+        }
+
+        let flightTimeSec = landingSec - takeoffSec
+        let groundContactSec: Double? = touchdownSec.flatMap { td in
+            (td.isFinite && takeoffSec > td) ? (takeoffSec - td) : nil
+        }
+        let metrics = JumpHeightMath.metrics(
+            flightTimeSeconds: flightTimeSec,
+            groundContactSeconds: groundContactSec
+        )
+
+        let nextRepNumber = (reps.map(\.repNumber).max() ?? 0) + 1
+        let startSec = groundContactSec != nil ? (touchdownSec ?? takeoffSec) : takeoffSec
+        let newRep = VBTRep(
+            vbtSetRecordingId: recording.id,
+            repNumber: nextRepNumber,
+            startTimestampSec: startSec,
+            peakTimestampSec: (takeoffSec + landingSec) * 0.5,
+            endTimestampSec: landingSec,
+            meanVelocityMps: metrics.takeoffVelocityMps,
+            peakVelocityMps: metrics.takeoffVelocityMps,
+            romCm: metrics.jumpHeightCm,
+            concentricDurationMs: Int((flightTimeSec * 1000.0).rounded()),
+            eccentricDurationMs: Int(((groundContactSec ?? 0) * 1000.0).rounded()),
+            barPath: [],
+            isExcluded: false,
+            flightTimeMs: flightTimeSec * 1000.0,
+            jumpHeightCm: metrics.jumpHeightCm,
+            groundContactTimeMs: groundContactSec.map { $0 * 1000.0 }
+        )
+
+        var updatedReps = reps
+        updatedReps.append(newRep)
+        var updatedRecording = recording
+        updatedRecording.updatedAt = Date()
+
+        do {
+            try await vbtRecordingRepository.saveRecording(updatedRecording, reps: updatedReps)
+            self.recording = updatedRecording
+            self.reps = updatedReps.sorted { $0.repNumber < $1.repNumber }
+            self.errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     public func toggleRepExcluded(repId: UUID) async {

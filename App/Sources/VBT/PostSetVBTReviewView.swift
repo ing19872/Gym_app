@@ -2,12 +2,16 @@ import AVFoundation
 import AVKit
 import SwiftUI
 import TrainingCore
+import VBTMath
 
 public struct PostSetVBTReviewView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel: PostSetVBTReviewViewModel
     @State private var player: AVPlayer?
     @State private var videoAspectSize: CGSize = CGSize(width: 9, height: 16)
+    @State private var touchdownSec: Double?
+    @State private var takeoffSec: Double?
+    @State private var landingSec: Double?
 
     private let onDone: (() -> Void)?
 
@@ -29,10 +33,25 @@ public struct PostSetVBTReviewView: View {
                     }
 
                     mediaOrBarPathCanvas
-                    summaryGrid
-                    recalibrationRow
+
+                    Picker("Analysis Mode", selection: $viewModel.trackingMode) {
+                        Text("Velocity").tag(JumpTrackingMode.velocity)
+                        Text("Jump Height").tag(JumpTrackingMode.jumpHeight)
+                    }
+                    .pickerStyle(.segmented)
+
+                    if viewModel.trackingMode == .jumpHeight {
+                        jumpSummaryGrid
+                        jumpTimestampCard
+                    } else {
+                        summaryGrid
+                        recalibrationRow
+                    }
+
                     repsSection
                 }
+                .frame(maxWidth: Theme.Layout.readableMaxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity)
                 .padding()
             }
             .navigationTitle("Set Review")
@@ -128,6 +147,134 @@ public struct PostSetVBTReviewView: View {
         return CGSize(width: width, height: height)
     }
 
+    private var jumpSummaryGrid: some View {
+        let best = viewModel.bestJumpRep
+        let bestMetrics = best.flatMap { viewModel.jumpMetrics(for: $0) }
+        let heightText = bestMetrics.map { String(format: "%.1f cm", $0.jumpHeightCm) } ?? "—"
+        let flightText = best?.flightTimeMs.map { String(format: "%.0f ms", $0) } ?? "—"
+        let takeoffText = bestMetrics.map { String(format: "%.2f m/s", $0.takeoffVelocityMps) } ?? "—"
+        let fourthTitle: String
+        let fourthValue: String
+        if let rsi = bestMetrics?.reactiveStrengthIndex {
+            fourthTitle = "RSI"
+            fourthValue = String(format: "%.2f", rsi)
+        } else {
+            fourthTitle = "Best Rep"
+            fourthValue = best.map { "#\($0.repNumber)" } ?? "—"
+        }
+
+        return HStack(spacing: 8) {
+            MetricCard(title: "Jump Height", value: heightText, alignment: .center, prominent: false)
+            MetricCard(title: "Flight Time", value: flightText, alignment: .center, prominent: false)
+            MetricCard(title: "Takeoff Vel", value: takeoffText, alignment: .center, prominent: false)
+            MetricCard(title: fourthTitle, value: fourthValue, alignment: .center, prominent: false)
+        }
+    }
+
+    private var jumpTimestampCard: some View {
+        let canSave: Bool = {
+            guard let t = takeoffSec, let l = landingSec else { return false }
+            return l > t
+        }()
+        let previewMetrics: JumpMetrics? = {
+            guard let t = takeoffSec, let l = landingSec, l > t else { return nil }
+            let contactSec = touchdownSec.flatMap { td in t > td ? (t - td) : nil }
+            return JumpHeightMath.metrics(flightTimeSeconds: l - t, groundContactSeconds: contactSec)
+        }()
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Jump Timestamps", systemImage: "figure.jumprope")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                if touchdownSec != nil || takeoffSec != nil || landingSec != nil {
+                    Button("Clear") {
+                        touchdownSec = nil
+                        takeoffSec = nil
+                        landingSec = nil
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                }
+            }
+
+            HStack(spacing: 8) {
+                timestampCaptureButton(title: "Set Touchdown", timestamp: touchdownSec) {
+                    touchdownSec = currentPlayerTimestamp()
+                }
+                timestampCaptureButton(title: "Set Takeoff", timestamp: takeoffSec) {
+                    takeoffSec = currentPlayerTimestamp()
+                }
+                timestampCaptureButton(title: "Set Landing", timestamp: landingSec) {
+                    landingSec = currentPlayerTimestamp()
+                }
+            }
+
+            if let previewMetrics {
+                HStack(spacing: 12) {
+                    Text(String(format: "%.1f cm", previewMetrics.jumpHeightCm))
+                        .font(.subheadline.monospacedDigit().weight(.bold))
+                        .foregroundStyle(Theme.Colors.optimal)
+                    Text(String(format: "%.0f ms", previewMetrics.flightTimeSeconds * 1000.0))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Text(String(format: "%.2f m/s", previewMetrics.takeoffVelocityMps))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    if let rsi = previewMetrics.reactiveStrengthIndex {
+                        Text(String(format: "RSI %.2f", rsi))
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(Theme.Colors.accent)
+                    }
+                    Spacer()
+                }
+            }
+
+            Button {
+                guard let t = takeoffSec, let l = landingSec, l > t else { return }
+                let td = touchdownSec
+                Task {
+                    await viewModel.recordJumpRep(takeoffSec: t, landingSec: l, touchdownSec: td)
+                    touchdownSec = nil
+                    takeoffSec = nil
+                    landingSec = nil
+                }
+            } label: {
+                Label("Save Jump", systemImage: "plus.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: Theme.Layout.minTapTarget)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!canSave)
+        }
+        .padding(12)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func timestampCaptureButton(title: String, timestamp: Double?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Text(title)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(timestamp.map { String(format: "%.3fs", $0) } ?? "—")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(timestamp == nil ? .secondary : .primary)
+            }
+            .frame(maxWidth: .infinity, minHeight: Theme.Layout.minTapTarget)
+            .padding(.horizontal, 6)
+            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func currentPlayerTimestamp() -> Double? {
+        guard let time = player?.currentTime() else { return nil }
+        let seconds = CMTimeGetSeconds(time)
+        return seconds.isFinite ? max(0, seconds) : nil
+    }
+
     private var summaryGrid: some View {
         HStack(spacing: 8) {
             MetricCard(
@@ -196,6 +343,8 @@ public struct PostSetVBTReviewView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Repetitions (\(viewModel.reps.filter { !$0.isExcluded }.count) included)")
                 .font(.headline)
+                .padding(.top, Theme.Spacing.xs)
+                .fixedSize(horizontal: false, vertical: true)
 
             ForEach(viewModel.reps) { rep in
                 HStack {
@@ -210,22 +359,44 @@ public struct PostSetVBTReviewView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(rep.isExcluded ? "Include Rep \(rep.repNumber)" : "Exclude Rep \(rep.repNumber)")
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Rep \(rep.repNumber)")
-                            .font(.subheadline.weight(.semibold))
-                            .strikethrough(rep.isExcluded)
-                        Text(String(format: "ROM %.0f cm · Conc %d ms", rep.romCm, rep.concentricDurationMs))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(String(format: "%.2f m/s", rep.meanVelocityMps))
-                            .font(.subheadline.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(rep.isExcluded ? .secondary : .primary)
-                        Text(String(format: "Peak %.2f", rep.peakVelocityMps))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                    if let jumpMetrics = viewModel.jumpMetrics(for: rep), let flightMs = rep.flightTimeMs {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Rep \(rep.repNumber)")
+                                .font(.subheadline.weight(.semibold))
+                                .strikethrough(rep.isExcluded)
+                            Text(String(format: "Flight %.0f ms · Takeoff %.2f m/s", flightMs, jumpMetrics.takeoffVelocityMps))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(String(format: "%.1f cm", jumpMetrics.jumpHeightCm))
+                                .font(.subheadline.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(rep.isExcluded ? .secondary : .primary)
+                            if let rsi = jumpMetrics.reactiveStrengthIndex {
+                                Text(String(format: "RSI %.2f", rsi))
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Rep \(rep.repNumber)")
+                                .font(.subheadline.weight(.semibold))
+                                .strikethrough(rep.isExcluded)
+                            Text(String(format: "ROM %.0f cm · Conc %d ms", rep.romCm, rep.concentricDurationMs))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(String(format: "%.2f m/s", rep.meanVelocityMps))
+                                .font(.subheadline.monospacedDigit().weight(.semibold))
+                                .foregroundStyle(rep.isExcluded ? .secondary : .primary)
+                            Text(String(format: "Peak %.2f", rep.peakVelocityMps))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .padding(12)

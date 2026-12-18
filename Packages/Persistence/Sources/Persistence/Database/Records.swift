@@ -926,6 +926,9 @@ public struct VBTRepRecord: Codable, FetchableRecord, PersistableRecord, Sendabl
     public var eccentricDurationMs: Int
     public var barPathJson: String
     public var isExcluded: Bool
+    public var flightTimeMs: Double?
+    public var jumpHeightCm: Double?
+    public var groundContactTimeMs: Double?
     public var createdAt: String
     public var updatedAt: String
     public var deletedAt: String?
@@ -944,6 +947,9 @@ public struct VBTRepRecord: Codable, FetchableRecord, PersistableRecord, Sendabl
         case eccentricDurationMs = "eccentric_duration_ms"
         case barPathJson = "bar_path_json"
         case isExcluded = "is_excluded"
+        case flightTimeMs = "flight_time_ms"
+        case jumpHeightCm = "jump_height_cm"
+        case groundContactTimeMs = "ground_contact_time_ms"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
         case deletedAt = "deleted_at"
@@ -967,6 +973,9 @@ public struct VBTRepRecord: Codable, FetchableRecord, PersistableRecord, Sendabl
         }
         self.barPathJson = jsonString
         self.isExcluded = domain.isExcluded
+        self.flightTimeMs = domain.flightTimeMs
+        self.jumpHeightCm = domain.jumpHeightCm
+        self.groundContactTimeMs = domain.groundContactTimeMs
         self.createdAt = ISO8601Codec.encode(domain.createdAt)
         self.updatedAt = ISO8601Codec.encode(domain.updatedAt)
         self.deletedAt = ISO8601Codec.encode(domain.deletedAt)
@@ -991,6 +1000,9 @@ public struct VBTRepRecord: Codable, FetchableRecord, PersistableRecord, Sendabl
             eccentricDurationMs: eccentricDurationMs,
             barPath: points,
             isExcluded: isExcluded,
+            flightTimeMs: flightTimeMs,
+            jumpHeightCm: jumpHeightCm,
+            groundContactTimeMs: groundContactTimeMs,
             createdAt: try ISO8601Codec.decode(createdAt, column: "created_at"),
             updatedAt: try ISO8601Codec.decode(updatedAt, column: "updated_at"),
             deletedAt: try ISO8601Codec.decodeOptional(deletedAt, column: "deleted_at")

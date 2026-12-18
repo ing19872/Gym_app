@@ -124,6 +124,9 @@ public struct VBTRep: Identifiable, Codable, Equatable, Hashable, Sendable {
     public var eccentricDurationMs: Int
     public var barPath: [BarPathPoint]
     public var isExcluded: Bool
+    public var flightTimeMs: Double?
+    public var jumpHeightCm: Double?
+    public var groundContactTimeMs: Double?
     public let createdAt: Date
     public var updatedAt: Date
     public var deletedAt: Date?
@@ -142,6 +145,9 @@ public struct VBTRep: Identifiable, Codable, Equatable, Hashable, Sendable {
         eccentricDurationMs: Int,
         barPath: [BarPathPoint] = [],
         isExcluded: Bool = false,
+        flightTimeMs: Double? = nil,
+        jumpHeightCm: Double? = nil,
+        groundContactTimeMs: Double? = nil,
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
         deletedAt: Date? = nil
@@ -159,6 +165,9 @@ public struct VBTRep: Identifiable, Codable, Equatable, Hashable, Sendable {
         self.eccentricDurationMs = eccentricDurationMs
         self.barPath = barPath
         self.isExcluded = isExcluded
+        self.flightTimeMs = flightTimeMs
+        self.jumpHeightCm = jumpHeightCm
+        self.groundContactTimeMs = groundContactTimeMs
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt

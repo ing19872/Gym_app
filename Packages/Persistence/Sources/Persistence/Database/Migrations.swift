@@ -253,5 +253,13 @@ public enum DatabaseMigrations: Sendable {
                 t.add(column: "video_url", .text)
             }
         }
+
+        migrator.registerMigration("v3_jump_height_metrics") { db in
+            try db.alter(table: "vbt_reps") { t in
+                t.add(column: "flight_time_ms", .double)
+                t.add(column: "jump_height_cm", .double)
+                t.add(column: "ground_contact_time_ms", .double)
+            }
+        }
     }
 }

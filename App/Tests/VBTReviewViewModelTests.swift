@@ -221,3 +221,58 @@ import VBTMath
     let persisted = try await container.vbtRecordingRepository.fetchRecordings(for: loggedSet.id)
     #expect(persisted.first?.recording.keepVideoForever == true)
 }
+
+@MainActor
+@Test func recordJumpRepComputesJumpHeightMathAndPersistsToSQLite() async throws {
+    let container = try AppContainer.makeInMemory()
+    await container.bootstrap()
+
+    let user = try #require(container.currentUser)
+    let pogo = try #require(try await container.exerciseRepository.findByName("Deep Squat Pogos"))
+    let sessionDetail = try await container.workoutRepository.startWorkoutSession(
+        from: nil,
+        cycleRunId: nil,
+        ownerUserId: user.id,
+        performedAt: Date(),
+        defaultUnit: .lb
+    )
+    let loggedSet = LoggedSet(workoutSessionId: sessionDetail.session.id, exerciseId: pogo.id, blockLabel: "D", exerciseOrder: 0, setNumber: 1)
+    try await container.workoutRepository.saveLoggedSet(loggedSet)
+
+    let recording = VBTSetRecording(
+        loggedSetId: loggedSet.id,
+        trackingMode: .coremlObject,
+        vbtProfile: .jump,
+        calibrationMethod: .referenceLength,
+        deviceModel: "iPad Pro"
+    )
+    try await container.vbtRecordingRepository.saveRecording(recording, reps: [])
+
+    let vm = PostSetVBTReviewViewModel(
+        recording: recording,
+        reps: [],
+        vbtRecordingRepository: container.vbtRecordingRepository,
+        clipStorageManager: container.clipStorageManager
+    )
+    #expect(vm.trackingMode == .jumpHeight)
+
+    // Touchdown at 1.00s, takeoff at 1.25s (GCT = 250ms), landing at 1.85s (flight = 600ms).
+    await vm.recordJumpRep(takeoffSec: 1.25, landingSec: 1.85, touchdownSec: 1.00)
+
+    #expect(vm.reps.count == 1)
+    let rep = try #require(vm.reps.first)
+    #expect(abs((rep.flightTimeMs ?? 0) - 600.0) < 0.01)
+    #expect(abs((rep.groundContactTimeMs ?? 0) - 250.0) < 0.01)
+    let expectedHeightCm = JumpHeightMath.jumpHeightCm(flightTimeSeconds: 0.60)
+    #expect(abs((rep.jumpHeightCm ?? 0) - expectedHeightCm) < 0.01)
+
+    let derived = try #require(vm.jumpMetrics(for: rep))
+    #expect(abs(derived.takeoffVelocityMps - JumpHeightMath.takeoffVelocityMps(flightTimeSeconds: 0.60)) < 0.001)
+    #expect(derived.reactiveStrengthIndex != nil)
+
+    let persisted = try await container.vbtRecordingRepository.fetchRecordings(for: loggedSet.id)
+    let storedRep = try #require(persisted.first?.reps.first)
+    #expect(abs((storedRep.flightTimeMs ?? 0) - 600.0) < 0.01)
+    #expect(abs((storedRep.jumpHeightCm ?? 0) - expectedHeightCm) < 0.01)
+    #expect(abs((storedRep.groundContactTimeMs ?? 0) - 250.0) < 0.01)
+}
