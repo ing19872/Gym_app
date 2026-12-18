@@ -727,10 +727,11 @@ public struct ActiveWorkoutView: View {
                 }
 
                 if group.isVBTPrimary, let activeSet = group.sets.first(where: { !$0.isCompleted }) ?? group.sets.first {
+                    let isJump = group.exercise.vbtProfile == .jump
                     Button {
                         vbtTarget = (activeSet, group.exercise)
                     } label: {
-                        Label("Speed", systemImage: "video.badge.waveform")
+                        Label(isJump ? "Jump" : "Speed", systemImage: isJump ? "figure.jumprope" : "video.badge.waveform")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, Theme.Spacing.md)
@@ -783,10 +784,11 @@ public struct ActiveWorkoutView: View {
                         }
                     }
                     if let activeSet = group.sets.first(where: { !$0.isCompleted }) ?? group.sets.first {
+                        let isJump = group.exercise.vbtProfile == .jump
                         Button {
                             vbtTarget = (activeSet, group.exercise)
                         } label: {
-                            Label("Track Speed (VBT)", systemImage: "video.badge.waveform")
+                            Label(isJump ? "Track Jump (VBT)" : "Track Speed (VBT)", systemImage: isJump ? "figure.jumprope" : "video.badge.waveform")
                         }
                     }
                 } label: {

@@ -11,6 +11,9 @@ public final class PostSetVBTReviewViewModel {
     public private(set) var recording: VBTSetRecording
     public private(set) var reps: [VBTRep]
     public var trackingMode: JumpTrackingMode
+    public var touchdownSec: Double?
+    public var takeoffSec: Double?
+    public var landingSec: Double?
     public private(set) var isRecalibrating: Bool = false
     public var errorMessage: String?
 
@@ -41,6 +44,32 @@ public final class PostSetVBTReviewViewModel {
 
     public var bestJumpRep: VBTRep? {
         includedJumpReps.max { ($0.jumpHeightCm ?? 0) < ($1.jumpHeightCm ?? 0) }
+    }
+
+    public var hasJumpTimestamps: Bool {
+        touchdownSec != nil || takeoffSec != nil || landingSec != nil
+    }
+
+    public var canSaveDraftJump: Bool {
+        guard let t = takeoffSec, let l = landingSec else { return false }
+        return t.isFinite && l.isFinite && l > t
+    }
+
+    public var draftJumpMetrics: JumpMetrics? {
+        guard let t = takeoffSec, let l = landingSec, t.isFinite, l.isFinite, l > t else { return nil }
+        let contactSec = touchdownSec.flatMap { td in (td.isFinite && t > td) ? (t - td) : nil }
+        return JumpHeightMath.metrics(flightTimeSeconds: l - t, groundContactSeconds: contactSec)
+    }
+
+    public func clearJumpTimestamps() {
+        touchdownSec = nil
+        takeoffSec = nil
+        landingSec = nil
+    }
+
+    public func saveDraftJump() async {
+        guard let t = takeoffSec, let l = landingSec, l > t else { return }
+        await recordJumpRep(takeoffSec: t, landingSec: l, touchdownSec: touchdownSec)
     }
 
     public func jumpMetrics(for rep: VBTRep) -> JumpMetrics? {

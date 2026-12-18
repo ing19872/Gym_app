@@ -6,6 +6,7 @@ import VBTMath
 
 public struct PostSetVBTReviewView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var viewModel: PostSetVBTReviewViewModel
     @State private var player: AVPlayer?
     @State private var videoAspectSize: CGSize = CGSize(width: 9, height: 16)
@@ -16,9 +17,9 @@ public struct PostSetVBTReviewView: View {
     @State private var durationSec: Double = 0
     @State private var timeObserverToken: Any?
     @State private var endObserverToken: NSObjectProtocol?
-    @State private var touchdownSec: Double?
-    @State private var takeoffSec: Double?
-    @State private var landingSec: Double?
+    @State private var isSeekInFlight: Bool = false
+    @State private var pendingSeekSeconds: Double?
+    @State private var isFullScreenReview: Bool = false
 
     private let onDone: (() -> Void)?
 
@@ -30,7 +31,7 @@ public struct PostSetVBTReviewView: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 12) {
                     if viewModel.recording.tripodMovedWarning {
                         InlineBanner(
                             message: "Tripod movement detected mid-set. Review reps carefully.",
@@ -54,14 +55,7 @@ public struct PostSetVBTReviewView: View {
                     if viewModel.trackingMode == .jumpHeight {
                         jumpSummaryGrid
                         jumpTimestampCard
-                    } else if isLoadingVideo {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(Color(.secondarySystemBackground))
-                    ProgressView("Preparing video…")
-                }
-                .frame(height: 360)
-            } else {
+                    } else {
                         summaryGrid
                         recalibrationRow
                     }
@@ -70,7 +64,8 @@ public struct PostSetVBTReviewView: View {
                 }
                 .frame(maxWidth: Theme.Layout.readableMaxWidth, alignment: .leading)
                 .frame(maxWidth: .infinity)
-                .padding()
+                .padding(.horizontal)
+                .padding(.vertical, 12)
             }
             .navigationTitle("Set Review")
             .navigationBarTitleDisplayMode(.inline)
@@ -100,7 +95,11 @@ public struct PostSetVBTReviewView: View {
                 }
             }
             .onDisappear {
+                guard !isFullScreenReview else { return }
                 tearDownPlayer()
+            }
+            .fullScreenCover(isPresented: $isFullScreenReview) {
+                fullScreenReviewView
             }
         }
     }
@@ -125,6 +124,21 @@ public struct PostSetVBTReviewView: View {
                         }
                         .allowsHitTesting(false)
                     }
+
+                if horizontalSizeClass == .regular {
+                    Button {
+                        isFullScreenReview = true
+                    } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: Theme.Layout.minTapTarget, height: Theme.Layout.minTapTarget)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(10)
+                    .accessibilityLabel("Expand full-screen review")
+                }
             } else if isLoadingVideo {
                 ZStack {
                     RoundedRectangle(cornerRadius: 16)
@@ -290,6 +304,9 @@ public struct PostSetVBTReviewView: View {
 
     private func tearDownPlayer() {
         player?.pause()
+        player?.currentItem?.cancelPendingSeeks()
+        pendingSeekSeconds = nil
+        isSeekInFlight = false
         isPlaying = false
         if let token = timeObserverToken {
             player?.removeTimeObserver(token)
@@ -307,8 +324,11 @@ public struct PostSetVBTReviewView: View {
         if isPlaying {
             pausePlayback()
         } else {
-            if durationSec > 0, currentTimeSec >= durationSec - 0.03 {
+            if durationSec > 0, currentTimeSec >= safeMaxSeekSeconds - 0.02 {
                 currentTimeSec = 0
+                player.currentItem?.cancelPendingSeeks()
+                pendingSeekSeconds = nil
+                isSeekInFlight = false
                 player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { _ in
                     Task { @MainActor in
                         player.play()
@@ -327,11 +347,36 @@ public struct PostSetVBTReviewView: View {
         isPlaying = false
     }
 
+    private var safeMaxSeekSeconds: Double {
+        guard durationSec > 0 else { return 0 }
+        return max(0, durationSec - min(0.02, durationSec * 0.01))
+    }
+
     private func seekExact(to seconds: Double) {
-        guard let player else { return }
-        let clamped = max(0, min(seconds, max(0, durationSec)))
-        let target = CMTime(seconds: clamped, preferredTimescale: 600)
-        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+        let clamped = max(0, min(seconds, safeMaxSeekSeconds))
+        pendingSeekSeconds = clamped
+        if !isSeekInFlight {
+            drainPendingSeek()
+        }
+    }
+
+    private func drainPendingSeek() {
+        guard let player, let targetSeconds = pendingSeekSeconds else {
+            isSeekInFlight = false
+            return
+        }
+        pendingSeekSeconds = nil
+        isSeekInFlight = true
+        player.currentItem?.cancelPendingSeeks()
+        let target = CMTime(seconds: targetSeconds, preferredTimescale: 600)
+        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { _ in
+            Task { @MainActor in
+                isSeekInFlight = false
+                if pendingSeekSeconds != nil {
+                    drainPendingSeek()
+                }
+            }
+        }
     }
 
     private func resolveVideoAspectSize(url: URL) async -> CGSize? {
@@ -351,14 +396,20 @@ public struct PostSetVBTReviewView: View {
     private var jumpSummaryGrid: some View {
         let best = viewModel.bestJumpRep
         let bestMetrics = best.flatMap { viewModel.jumpMetrics(for: $0) }
-        let heightText = bestMetrics.map { String(format: "%.1f cm", $0.jumpHeightCm) } ?? "—"
-        let flightText = best?.flightTimeMs.map { String(format: "%.0f ms", $0) } ?? "—"
-        let takeoffText = bestMetrics.map { String(format: "%.2f m/s", $0.takeoffVelocityMps) } ?? "—"
+        let activeMetrics = viewModel.draftJumpMetrics ?? bestMetrics
+        let activeFlightMs = viewModel.draftJumpMetrics.map { $0.flightTimeSeconds * 1000.0 } ?? best?.flightTimeMs
+
+        let heightText = activeMetrics.map { String(format: "%.1f cm", $0.jumpHeightCm) } ?? "—"
+        let flightText = activeFlightMs.map { String(format: "%.0f ms", $0) } ?? "—"
+        let takeoffText = activeMetrics.map { String(format: "%.2f m/s", $0.takeoffVelocityMps) } ?? "—"
         let fourthTitle: String
         let fourthValue: String
-        if let rsi = bestMetrics?.reactiveStrengthIndex {
+        if let rsi = activeMetrics?.reactiveStrengthIndex {
             fourthTitle = "RSI"
             fourthValue = String(format: "%.2f", rsi)
+        } else if viewModel.draftJumpMetrics != nil {
+            fourthTitle = "Draft"
+            fourthValue = "Ready"
         } else {
             fourthTitle = "Best Rep"
             fourthValue = best.map { "#\($0.repNumber)" } ?? "—"
@@ -373,26 +424,17 @@ public struct PostSetVBTReviewView: View {
     }
 
     private var jumpTimestampCard: some View {
-        let canSave: Bool = {
-            guard let t = takeoffSec, let l = landingSec else { return false }
-            return l > t
-        }()
-        let previewMetrics: JumpMetrics? = {
-            guard let t = takeoffSec, let l = landingSec, l > t else { return nil }
-            let contactSec = touchdownSec.flatMap { td in t > td ? (t - td) : nil }
-            return JumpHeightMath.metrics(flightTimeSeconds: l - t, groundContactSeconds: contactSec)
-        }()
+        let canSave = viewModel.canSaveDraftJump
+        let previewMetrics = viewModel.draftJumpMetrics
 
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("Jump Timestamps", systemImage: "figure.jumprope")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                if touchdownSec != nil || takeoffSec != nil || landingSec != nil {
+                if viewModel.hasJumpTimestamps {
                     Button("Clear") {
-                        touchdownSec = nil
-                        takeoffSec = nil
-                        landingSec = nil
+                        viewModel.clearJumpTimestamps()
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -400,14 +442,14 @@ public struct PostSetVBTReviewView: View {
             }
 
             HStack(spacing: 8) {
-                timestampCaptureButton(title: "Set Touchdown", timestamp: touchdownSec) {
-                    touchdownSec = currentPlayerTimestamp()
+                timestampCaptureButton(title: "Set Touchdown", timestamp: viewModel.touchdownSec) {
+                    viewModel.touchdownSec = currentPlayerTimestamp()
                 }
-                timestampCaptureButton(title: "Set Takeoff", timestamp: takeoffSec) {
-                    takeoffSec = currentPlayerTimestamp()
+                timestampCaptureButton(title: "Set Takeoff", timestamp: viewModel.takeoffSec) {
+                    viewModel.takeoffSec = currentPlayerTimestamp()
                 }
-                timestampCaptureButton(title: "Set Landing", timestamp: landingSec) {
-                    landingSec = currentPlayerTimestamp()
+                timestampCaptureButton(title: "Set Landing", timestamp: viewModel.landingSec) {
+                    viewModel.landingSec = currentPlayerTimestamp()
                 }
             }
 
@@ -432,13 +474,8 @@ public struct PostSetVBTReviewView: View {
             }
 
             Button {
-                guard let t = takeoffSec, let l = landingSec, l > t else { return }
-                let td = touchdownSec
                 Task {
-                    await viewModel.recordJumpRep(takeoffSec: t, landingSec: l, touchdownSec: td)
-                    touchdownSec = nil
-                    takeoffSec = nil
-                    landingSec = nil
+                    await viewModel.saveDraftJump()
                 }
             } label: {
                 Label("Save Jump", systemImage: "plus.circle.fill")
@@ -450,6 +487,67 @@ public struct PostSetVBTReviewView: View {
         }
         .padding(12)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder
+    private var fullScreenReviewView: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Picker("Analysis Mode", selection: $viewModel.trackingMode) {
+                    Text("Velocity").tag(JumpTrackingMode.velocity)
+                    Text("Jump Height").tag(JumpTrackingMode.jumpHeight)
+                }
+                .pickerStyle(.segmented)
+
+                Button {
+                    isFullScreenReview = false
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.primary)
+                        .frame(width: Theme.Layout.minTapTarget, height: Theme.Layout.minTapTarget)
+                        .background(Theme.Colors.surfaceElevated, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Exit full-screen review")
+            }
+
+            if let player {
+                VideoPlayer(player: player)
+                    .aspectRatio(videoAspectSize, contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay {
+                        GeometryReader { geo in
+                            let videoRect = AVMakeRect(
+                                aspectRatio: videoAspectSize,
+                                insideRect: CGRect(origin: .zero, size: geo.size)
+                            )
+                            BarPathCanvas(reps: viewModel.reps)
+                                .frame(width: videoRect.width, height: videoRect.height)
+                                .clipped()
+                                .position(x: videoRect.midX, y: videoRect.midY)
+                        }
+                        .allowsHitTesting(false)
+                    }
+            }
+
+            if viewModel.trackingMode == .jumpHeight {
+                jumpSummaryGrid
+                jumpTimestampCard
+            } else {
+                summaryGrid
+            }
+
+            if player != nil && durationSec > 0 {
+                playbackControlsCard
+            }
+        }
+        .frame(maxWidth: 460)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
+        .background(Theme.Colors.surfaceBase.ignoresSafeArea())
+        .preferredColorScheme(.dark)
     }
 
     private func timestampCaptureButton(title: String, timestamp: Double?, action: @escaping () -> Void) -> some View {
@@ -545,7 +643,7 @@ public struct PostSetVBTReviewView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Repetitions (\(viewModel.reps.filter { !$0.isExcluded }.count) included)")
                 .font(.headline)
-                .padding(.top, Theme.Spacing.xs)
+                .padding(.top, Theme.Spacing.sm)
                 .fixedSize(horizontal: false, vertical: true)
 
             ForEach(viewModel.reps) { rep in
